@@ -164,3 +164,34 @@ function zgQuantumProgress(peakKm, remainKm) {
   if (remainKm >= peakKm) return 0;
   return Math.max(0, Math.min(100, Math.round((1 - remainKm / peakKm) * 100)));
 }
+
+// ---------- v4.1.1 shared accurate display helpers (Expanded + Glance + On-Foot) ----------
+// Missing values stay distinct; no invented units, zones or states.
+function zgAtmosphereText(breathable) {
+  if (breathable === true) return 'BREATHABLE';
+  if (breathable === false) return 'UNBREATHABLE';
+  return '—';
+}
+// The SDK does not specify a radiation unit, so none is appended.
+function zgRadiationText(rad) {
+  if (rad == null || typeof rad !== 'number' || !isFinite(rad)) return '—';
+  return Number(rad).toFixed(2);
+}
+// Blood Drug Level is an ordinal level (0..3), never a percentage.
+function zgBdlText(level) {
+  if (level == null || typeof level !== 'number' || !isFinite(level)) return '—';
+  return 'BDL ' + Math.round(level);
+}
+// Armistice is a zone flag only: outside an armistice zone says nothing about space.
+function zgArmisticeText(arm) {
+  if (arm === true) return 'Armistice zone';
+  if (arm === false) return 'Outside armistice';
+  return 'Unknown';
+}
+function zgJurisdictionText(j) {
+  return j ? String(j) : 'None reported';
+}
+// Stick shaker is a stall warning cue, not a confirmed stall.
+function zgStickShakerText() {
+  return 'STICK SHAKER';
+}

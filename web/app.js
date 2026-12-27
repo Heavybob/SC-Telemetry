@@ -116,6 +116,13 @@
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const act = btn.dataset.act;
+      if (act === 'alerts') {
+        if (window.ZG_GLANCE && window.ZG_GLANCE.toggleAlertDrawer) window.ZG_GLANCE.toggleAlertDrawer();
+        if (lastSnap) render(lastSnap);
+        const again = $('glanceRoot').querySelector('[data-act="alerts"]');
+        if (again) again.focus();
+        return;
+      }
       if (act === 'expanded') { setViewMode('expanded'); return; }
       if (act === 'diag' || act === 'session') {
         $('aboutModal').hidden = false;
@@ -1509,7 +1516,7 @@
       ? num(g.serverFps, 1) + (g.serverHitches ? ' (' + g.serverHitches + 'h)' : '')
       : '—';
     $('ribShard').textContent = g.shard || '—';
-    $('ribVer').textContent = 'v' + (s.version || '4.1.0');
+    $('ribVer').textContent = 'v' + (s.version || '4.1.1');
 
     // Populate Settings modal session & diagnostics summary
     if ($('modalCredits')) $('modalCredits').textContent = (a && a.uecBalance != null) ? num(a.uecBalance, 0) + ' aUEC' : '— aUEC';

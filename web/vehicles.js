@@ -1,4 +1,4 @@
-// ---------- ZG Telemetry Deck v4.1.0: Shared Exact-Class Original SVG Vehicle Registry ----------
+// ---------- ZG Telemetry Deck v4.1.1: Shared Exact-Class Original SVG Vehicle Registry ----------
 // 100% original geometric top-down schematic vectors (zero ripped CIG/manufacturer assets).
 // First batch (6 exact classes): Anvil Liberator, Tumbril Cyclone, RSI Ursa, Argo MOLE,
 // Drake Vulture, Aegis Gladius — plus honest generic fallbacks for other hulls.
@@ -14,8 +14,8 @@
   const REGISTRY = [
     {
       key: 'liberator',
+      token: 'LIBERATOR',
       label: 'Anvil Liberator',
-      match: /LIBERATOR/i,
       kind: 'ship',
       // Twin-deck flat carrier hull, forward docking prongs, wide mid landing pads, aft offset bridge & dual engines
       svg:
@@ -38,8 +38,8 @@
     },
     {
       key: 'cyclone',
+      token: 'CYCLONE',
       label: 'Tumbril Cyclone',
-      match: /CYCLONE/i,
       kind: 'ground',
       // Rugged 4-wheel buggy: 4 chunky corner wheels, roll-cage cockpit, stubby front bumper, rear cargo/turret bay
       svg:
@@ -67,8 +67,9 @@
     },
     {
       key: 'ursa',
+      token: 'URSA',
+      aliases: ['NURSA'],
       label: 'RSI Ursa',
-      match: /(URSA|NURSA)|URSA_/i,
       kind: 'ground',
       // 6-wheel armored rover: 3 wheel pods per side, angled RSI cockpit nose, long boxed bay, dorsal turret ring
       svg:
@@ -94,8 +95,8 @@
     },
     {
       key: 'mole',
+      token: 'MOLE',
       label: 'Argo MOLE',
-      match: /MOLE|ARGO_MOLE/i,
       kind: 'ship',
       // Industrial mining rig: central cockpit + twin side laser pods, wide saddle ore-bag racks, 4 chunky VTOL nacelles
       svg:
@@ -123,8 +124,8 @@
     },
     {
       key: 'vulture',
+      token: 'VULTURE',
       label: 'Drake Vulture',
-      match: /VULTURE/i,
       kind: 'ship',
       // Iconic twin long parallel forward salvage prongs, compact cockpit, boxy rear salvage hopper & dual engines
       svg:
@@ -146,8 +147,8 @@
     },
     {
       key: 'gladius',
+      token: 'GLADIUS',
       label: 'Aegis Gladius',
-      match: /GLADIUS/i,
       kind: 'ship',
       // Sleek light fighter: needle nose, central canopy, cranked swept delta wings, twin tail fins, single main thruster
       svg:
@@ -182,23 +183,40 @@
       '<rect x="69" y="54" width="22" height="18" rx="2" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
     '</g>';
 
-  function resolveVehicleSilhouette(vehicle, fallbackName, isGround) {
-    const query = [
-      vehicle && vehicle.className,
-      vehicle && vehicle.name,
-      fallbackName
-    ].filter(Boolean).join(' ');
+  // ---------- v4.1.1: class-ID-first silhouette matching ----------
+  // Star Citizen class IDs are underscore-separated (ANVL_Liberator, RSI_Ursa_Medivac,
+  // TMBL_Cyclone_MT, ...). A present class ID is authoritative: a Carrack renamed
+  // "Liberator" (class ANVL_Carrack, display name "Liberator") must NOT get the
+  // Liberator outline. Display names / seat identities are only consulted when no
+  // trustworthy class ID was reported.
+  function zgTokens(str) {
+    return String(str || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  }
 
+  function entryForTokens(toks) {
     for (let i = 0; i < REGISTRY.length; i++) {
-      if (REGISTRY[i].match.test(query)) {
-        return {
-          key: REGISTRY[i].key,
-          label: REGISTRY[i].label,
-          matched: true,
-          kind: REGISTRY[i].kind,
-          svg: REGISTRY[i].svg
-        };
+      const e = REGISTRY[i];
+      if (toks.indexOf(e.token) !== -1) return e;
+      const al = e.aliases || [];
+      for (let j = 0; j < al.length; j++) {
+        if (toks.indexOf(al[j]) !== -1) return e;
       }
+    }
+    return null;
+  }
+
+  // A trustworthy class ID carries a manufacturer prefix and an underscore
+  // (e.g. ANVL_Carrack). Plain words are treated as display names.
+  function isClassId(str) {
+    const t = String(str || '').trim();
+    if (!t || t.indexOf('_') === -1) return false;
+    const first = t.split('_')[0].toUpperCase();
+    return /^[A-Z]{3,5}$/.test(first);
+  }
+
+  function hit(e, isGround) {
+    if (e) {
+      return { key: e.key, label: e.label, matched: true, kind: e.kind, svg: e.svg };
     }
     return {
       key: isGround ? 'generic_ground' : 'generic_ship',
@@ -207,6 +225,23 @@
       kind: isGround ? 'ground' : 'ship',
       svg: isGround ? GENERIC_GROUND_SVG : GENERIC_SHIP_SVG
     };
+  }
+
+  function resolveVehicleSilhouette(vehicle, fallbackName, isGround) {
+    const cls = vehicle && vehicle.className ? String(vehicle.className).trim() : '';
+    if (cls && isClassId(cls)) {
+      // Class ID present: match it only, never the (possibly custom) display name.
+      return hit(entryForTokens(zgTokens(cls)), isGround);
+    }
+    // No trustworthy class ID: fall back to explicit class-like names, then
+    // display name, then seat-derived identity.
+    const candidates = [cls, vehicle && vehicle.name, fallbackName];
+    for (let i = 0; i < candidates.length; i++) {
+      if (!candidates[i]) continue;
+      const e = entryForTokens(zgTokens(candidates[i]));
+      if (e) return hit(e, isGround);
+    }
+    return hit(null, isGround);
   }
 
   function isValidFace(v) {
@@ -274,12 +309,20 @@
           '<div class="vc-fl vc-fl-top" style="color:' + faceColor(faces[0]) + '">FRONT <b>' + facePctText(faces[0]) + '</b></div>' +
           '<div class="vc-fl vc-fl-bot" style="color:' + faceColor(faces[1]) + '">AFT <b>' + facePctText(faces[1]) + '</b></div>';
       }
-    } else if (has1 || level != null) {
-      const val = has1 ? faces[0] : level;
+    } else if (has1) {
+      // BUBBLE SHIELD is reserved for exactly one reported shield face.
+      const val = faces[0];
       arcs = '<circle cx="80" cy="80" r="58" stroke="' + faceColor(val) + '" stroke-width="6" fill="none" stroke-dasharray="14 5"/>';
       if (!compact) {
         labels =
           '<div class="vc-fl vc-fl-top" style="color:' + faceColor(val) + '">BUBBLE SHIELD <b>' + facePctText(val) + '</b></div>';
+      }
+    } else if (level != null) {
+      // Only aggregate shield health reported: neutral ring, layout unknown.
+      arcs = '<circle cx="80" cy="80" r="58" stroke="rgba(180,210,205,0.45)" stroke-width="5" fill="none"/>';
+      if (!compact) {
+        labels =
+          '<div class="vc-fl vc-fl-top" style="color:var(--muted)">SHIELDS <b>' + facePctText(level) + '</b> · LAYOUT NOT REPORTED</div>';
       }
     } else {
       arcs = '<circle cx="80" cy="80" r="58" stroke="rgba(180,210,205,0.16)" stroke-width="5" fill="none" stroke-dasharray="6 6"/>';

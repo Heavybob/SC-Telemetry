@@ -1,5 +1,5 @@
 ================================================================
-  ZG TELEMETRY DECK v4.1.0 — STAR CITIZEN 5.0 LOCAL TELEMETRY
+  ZG TELEMETRY DECK v4.1.1 — STAR CITIZEN 5.0 LOCAL TELEMETRY
   an app brought to you by ZG. (and Grok)
   Made by the Community · Strictly Display-Only · Local-Only
 ================================================================
@@ -76,6 +76,18 @@ Independent, unofficial community project; neither endorsed nor supported by
 Roberts Space Industries or Cloud Imperium Games. Star Citizen, Roberts Space
 Industries, and all related images, trademarks, and game content are the
 property of Cloud Imperium Rights LLC and Cloud Imperium Games.
+
+WHAT'S NEW IN v4.1.1 (GLANCE POLISH)
+-----------------------------------
+- Fixed Ursa / MOLE silhouette matching (stray control bytes) and match the
+  class ID before display names, so renamed ships keep the right outline.
+- Glance quantum transit follows the TRAVELING state; On-Foot / Glance labels
+  use BREATHABLE, no R/s unit, ordinal BDL level, OUTSIDE ARMISTICE,
+  NONE REPORTED jurisdiction, and STICK SHAKER.
+- BUBBLE SHIELD only for exactly one reported shield face; aggregate-only
+  shields show a neutral ring labeled LAYOUT NOT REPORTED.
+- +N more alert pill opens the full alert list inside Glance (game-reported
+  vs app-threshold tags). Health <= 5% is labeled LOW HEALTH.
 
 WHAT'S NEW IN v4.1.0 (GLANCE VIEW, EXACT-CLASS SVGs & MOBIGLAS)
 ---------------------------------------------------------------

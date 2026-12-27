@@ -5,7 +5,15 @@
 
 ZG Telemetry Deck is a single, standalone Windows app. It reads Star Citizen's official local Telemetry API (`sc.game.telemetry.v1.GameTelemetryService.TelemetryStream` on `127.0.0.1:2942`) and shows live cockpit-style displays in your browser, on a side monitor, or as a transparent overlay in OBS Studio.
 
-Current version: **v4.1.0** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+Current version: **v4.1.1** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+
+## What's New in v4.1.1 (Glance Polish)
+
+- **Exact-class SVG matching fixed:** removed stray backspace bytes that broke the Ursa and MOLE word-boundary patterns, and silhouettes now match the normalized class ID first (`RSI_Ursa`, `RSI_Ursa_Medivac`, `TMBL_Cyclone_MT`, ...). Display names and seat identities are only used when no class ID is reported, so a Carrack renamed "Liberator" keeps the generic outline.
+- **Glance / On-Foot accuracy:** Glance quantum transit now follows CIG's `TRAVELING` state; atmosphere reads `BREATHABLE` / `UNBREATHABLE`, radiation shows no invented `R/s` unit, Blood Drug Level is shown as an ordinal `BDL n` (not a percentage), outside armistice reads `OUTSIDE ARMISTICE`, unknown jurisdiction reads `NONE REPORTED`, and stick shaker is labeled `STICK SHAKER`.
+- **Shield layout honesty:** `BUBBLE SHIELD` is reserved for exactly one reported shield face. When only aggregate shield health is reported, the ring is neutral and labeled `LAYOUT NOT REPORTED`.
+- **Multi-alert inspection:** when more than one alert is active, the `+N more` pill is a clickable, keyboard-accessible toggle that opens a compact alert list inside Glance, tagging each item as `GAME REPORTED` or `APP THRESHOLD`. Overall health at or below 5% is labeled `LOW HEALTH` (app threshold), never inferred as incapacitated.
+- **Tests:** new `node tools/test_frontend.mjs` frontend regression suite alongside the Go tests.
 
 ## What's New in v4.1.0 (Glance View, Exact-Class SVGs & On-Foot mobiGlas)
 

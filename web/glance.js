@@ -1,4 +1,4 @@
-// ---------- ZG Telemetry Deck v4.1.0: Player-First Glance View & On-Foot mobiGlas ----------
+// ---------- ZG Telemetry Deck v4.1.1: Player-First Glance View & On-Foot mobiGlas ----------
 // Clean 3-zone Cockpit Glance, Ground/Seat-Only Glance, Crew Seated Glance, and
 // smoked-glass On-Foot mobiGlas screen. Zero faked telemetry; missing fields stay distinct.
 (function (global) {
@@ -83,35 +83,23 @@
   }
 
   // Exception-first alert computation (includes steady minor warnings!)
-  function buildAlertBanner(s, ctx, opts) {
-    if (opts && opts.bridgeConnected === false) {
-      return (
-        '<div class="gl-alert crit">' +
-          '<span class="gl-alert-main">! CONNECTION LOST — STALE DATA</span>' +
-          '<span class="gl-alert-meta">Reconnecting to local bridge…</span>' +
-        '</div>'
-      );
-    }
-    if (s && s.status === 'stale') {
-      return (
-        '<div class="gl-alert warn">' +
-          '<span class="gl-alert-main">! TELEMETRY STALLED</span>' +
-          '<span class="gl-alert-meta">Waiting for fresh frames from Star Citizen</span>' +
-        '</div>'
-      );
-    }
+  // Each alert records its source so game-reported warnings stay distinct from
+  // app-defined thresholds. The drawer open state survives SSE re-renders.
+  let alertDrawerOpen = false;
 
+  function collectAlerts(s, ctx) {
     const v = s.vehicle || null;
     const a = s.actor || null;
     const vit = (a && a.vitals) || {};
     const env = (a && a.environment) || {};
     const ffb = s.forceFeedback || {};
-
     const crits = [];
     const warns = [];
+    const GAME = 'game';
+    const APP = 'app';
 
     if (ffb.stickShaker != null && ffb.stickShaker > 0.05) {
-      crits.push('STALL WARNING');
+      crits.push({ text: zgStickShakerText(), src: GAME });
     }
 
     const labelMap = {
@@ -123,49 +111,91 @@
     anns.forEach(function (x) {
       if (!x || !x.state) return;
       if (x.state === 'major' || x.state === 'major-flash') {
-        crits.push(labelMap[x.name] || (x.name + ' WARNING'));
+        crits.push({ text: labelMap[x.name] || (x.name + ' WARNING'), src: GAME });
       } else if (x.state === 'minor' || x.state === 'minor-flash') {
-        warns.push(labelMap[x.name] || (x.name + ' CAUTION'));
+        warns.push({ text: labelMap[x.name] || (x.name + ' CAUTION'), src: GAME });
       }
     });
 
-    if (v && validNum(v.hull) && v.hull <= 0.30) crits.push('LOW HULL ' + pctText(v.hull));
-    if (v && validNum(v.h2) && v.h2 <= 0.15) warns.push('LOW HYDROGEN ' + pctText(v.h2));
+    if (v && validNum(v.hull) && v.hull <= 0.30) crits.push({ text: 'LOW HULL ' + pctText(v.hull), src: APP });
+    if (v && validNum(v.h2) && v.h2 <= 0.15) warns.push({ text: 'LOW HYDROGEN ' + pctText(v.h2), src: APP });
 
-    // Actor biometric & environmental cautions (especially relevant on foot / ground / seated)
     const hp = gRatio(vit.health);
     const o2 = gRatio(vit.oxygen);
     const th = gRatio(vit.thirst);
     const hu = gRatio(vit.hunger);
-    if (hp != null && hp <= 0.35) crits.push('LOW HEALTH ' + pctText(hp));
-    else if (hp != null && hp <= 0.60) warns.push('HEALTH ' + pctText(hp));
-    if (o2 != null && o2 <= 0.35) crits.push('LOW OXYGEN ' + pctText(o2));
-    if (th != null && th <= 0.35) warns.push('LOW HYDRATION ' + pctText(th));
-    if (hu != null && hu <= 0.25) warns.push('LOW NUTRITION ' + pctText(hu));
-    if (vit.intoxication && vit.intoxication > 0) warns.push('BLOOD DRUG LEVEL ' + vit.intoxication);
+    // Health percentage is an app threshold only; it never implies incapacitation.
+    if (hp != null && hp <= 0.35) crits.push({ text: 'LOW HEALTH ' + pctText(hp), src: APP });
+    else if (hp != null && hp <= 0.60) warns.push({ text: 'HEALTH ' + pctText(hp), src: APP });
+    if (o2 != null && o2 <= 0.35) crits.push({ text: 'LOW OXYGEN ' + pctText(o2), src: APP });
+    if (th != null && th <= 0.35) warns.push({ text: 'LOW HYDRATION ' + pctText(th), src: APP });
+    if (hu != null && hu <= 0.25) warns.push({ text: 'LOW NUTRITION ' + pctText(hu), src: APP });
+    if (vit.intoxication && vit.intoxication > 0) warns.push({ text: 'BLOOD DRUG LEVEL ' + zgBdlText(vit.intoxication), src: APP });
     if (ctx.mode === 'ON_FOOT' || ctx.mode === 'GROUND' || ctx.mode === 'EVA') {
-      if (env.breathable === false) warns.push('UNBREATHABLE ATMOSPHERE');
-      if (validNum(env.radiation) && env.radiation > 0.15) warns.push('ELEVATED RADIATION ' + num(env.radiation, 2) + ' R/s');
+      if (env.breathable === false) warns.push({ text: 'UNBREATHABLE ATMOSPHERE', src: GAME });
+      if (validNum(env.radiation) && env.radiation > 0.15) warns.push({ text: 'ELEVATED RADIATION ' + zgRadiationText(env.radiation), src: APP });
     }
+    return crits.map(function (c) { c.sev = 'crit'; return c; })
+      .concat(warns.map(function (w) { w.sev = 'warn'; return w; }));
+  }
 
-    const total = crits.length + warns.length;
-    if (crits.length > 0) {
-      return (
-        '<div class="gl-alert crit">' +
-          '<span class="gl-alert-main">! ' + esc(crits[0]) + '</span>' +
-          '<span class="gl-alert-meta">' + total + ' active alert' + (total === 1 ? '' : 's') + '</span>' +
-        '</div>'
-      );
+  function alertShell(tone, main, metaHtml, list) {
+    const multi = list && list.length > 1;
+    if (!multi) alertDrawerOpen = false;
+    const open = multi && alertDrawerOpen;
+    let drawer = '';
+    if (multi) {
+      drawer =
+        '<div class="gl-alert-drawer ' + tone + '" id="glAlertDrawer"' + (open ? '' : ' hidden') + ' role="region" aria-label="All active alerts">' +
+          '<div class="gl-alert-drawer-hdr">ALL ACTIVE ALERTS · ' + list.length + '</div>' +
+          '<ul class="gl-alert-list">' +
+            list.map(function (al) {
+              return '<li class="gl-alert-item ' + al.sev + '">' +
+                '<span class="gl-alert-item-txt">' + esc(al.text) + '</span>' +
+                '<span class="gl-alert-src ' + al.src + '">' + (al.src === 'game' ? 'GAME REPORTED' : 'APP THRESHOLD') + '</span>' +
+              '</li>';
+            }).join('') +
+          '</ul>' +
+        '</div>';
     }
-    if (warns.length > 0) {
-      return (
-        '<div class="gl-alert warn">' +
-          '<span class="gl-alert-main">! ' + esc(warns[0]) + '</span>' +
-          '<span class="gl-alert-meta">' + total + ' active caution' + (total === 1 ? '' : 's') + '</span>' +
-        '</div>'
-      );
+    return (
+      '<div class="gl-alert-wrap">' +
+        '<div class="gl-alert ' + tone + '">' +
+          '<span class="gl-alert-main">' + main + '</span>' +
+          metaHtml +
+        '</div>' +
+        drawer +
+      '</div>'
+    );
+  }
+
+  function buildAlertBanner(s, ctx, opts) {
+    if (opts && opts.bridgeConnected === false) {
+      return alertShell('crit', '! CONNECTION LOST — STALE DATA', '<span class="gl-alert-meta">Reconnecting to local bridge…</span>', null);
     }
-    return '';
+    if (s && s.status === 'stale') {
+      return alertShell('warn', '! TELEMETRY STALLED', '<span class="gl-alert-meta">Waiting for fresh frames from Star Citizen</span>', null);
+    }
+    const list = collectAlerts(s || {}, ctx || {});
+    if (!list.length) { alertDrawerOpen = false; return ''; }
+    const total = list.length;
+    const tone = list[0].sev;
+    const noun = tone === 'crit' ? 'alert' : 'caution';
+    let meta;
+    if (total > 1) {
+      meta =
+        '<button type="button" class="gl-alert-meta gl-alert-more" data-act="alerts" aria-expanded="' + (alertDrawerOpen ? 'true' : 'false') + '" aria-controls="glAlertDrawer">' +
+          total + ' active ' + noun + 's · ' + (alertDrawerOpen ? 'hide' : '+' + (total - 1) + ' more') +
+        '</button>';
+    } else {
+      meta = '<span class="gl-alert-meta">1 active ' + noun + ' · ' + (list[0].src === 'game' ? 'game reported' : 'app threshold') + '</span>';
+    }
+    return alertShell(tone, '! ' + esc(list[0].text), meta, list);
+  }
+
+  function toggleAlertDrawer() {
+    alertDrawerOpen = !alertDrawerOpen;
+    return alertDrawerOpen;
   }
 
   function buildObjectiveCard(a, compactLabel) {
@@ -234,7 +264,7 @@
     if (!v || !v.quantum || !v.quantum.state) return 'No quantum travel';
     const st = v.quantum.state.toUpperCase();
     if (st === 'IDLE' || st === 'OFF' || st === 'UNSPECIFIED') return 'No quantum travel';
-    if (st === 'IN_TRANSIT') return 'Quantum transit' + (v.quantum.dest ? ' · ' + v.quantum.dest : '');
+    if (st === 'TRAVELING') return 'Quantum transit' + (v.quantum.dest ? ' · ' + v.quantum.dest : '');
     if (st === 'SPOOLING') return 'Quantum spooling';
     if (st === 'CALIBRATING') return 'Calibrating' + (v.quantum.dest ? ' · ' + v.quantum.dest : '');
     if (st === 'READY') return 'Quantum drive ready';
@@ -281,7 +311,7 @@
           '<div class="gl-hdg">' + esc(hdgText) + '</div>' +
           '<div class="gl-sub-chips">' + esc(t.esp ? 'ESP ON' : 'ESP OFF') + '</div>' +
         '</div>';
-    } else if (v.quantum && v.quantum.state === 'IN_TRANSIT') {
+    } else if (v.quantum && v.quantum.state === 'TRAVELING') {
       zone1Title = 'QUANTUM TRANSIT';
       const q = v.quantum;
       zone1Body =
@@ -433,7 +463,7 @@
     if (validNum(env.extTempC)) envMeta.push('Outside temperature ' + num(env.extTempC, 1) + '°C');
     if (validNum(vit.gravity)) envMeta.push(num(vit.gravity, 2) + ' G');
     if (validNum(vit.pressure)) envMeta.push(fmtPressureHPa(vit.pressure));
-    if (validNum(env.radiation)) envMeta.push('Rads ' + num(env.radiation, 2) + ' R/s');
+    if (validNum(env.radiation)) envMeta.push('Rads ' + zgRadiationText(env.radiation));
     const envSub = envMeta.length ? envMeta.join(' · ') : 'Environment telemetry not reported';
     const envSubCls = (validNum(env.extTempC) && (env.extTempC < -20 || env.extTempC > 50)) || (validNum(env.radiation) && env.radiation > 0.15) ? 'warn' : 'muted';
 
@@ -501,7 +531,9 @@
     const o2 = gRatio(vit.oxygen);
     const hu = gRatio(vit.hunger);
     const th = gRatio(vit.thirst);
-    const downed = hp != null && hp <= 0.05;
+    // Overall health is never treated as a downed/incapacitated state; only an
+    // actual reported downed state could do that, and the SDK has none.
+    const lowHealth = hp != null && hp <= 0.05;
 
     // Body temp normalized cleanly across 30..44 C for arc fill
     const tempRatio = validNum(vit.tempC) ? Math.max(0, Math.min(1, (vit.tempC - 30) / 14)) : null;
@@ -518,13 +550,14 @@
       mobiArcGauge({ icon: '°C', value: validNum(vit.tempC) ? num(vit.tempC, 1) + '°C' : '—', label: 'TEMP', ratio: tempRatio, color: '#38bdf8' }) +
       mobiArcGauge({ icon: '♥', value: validNum(vit.heartRate) ? num(vit.heartRate, 0) + ' bpm' : '—', label: 'HEART', ratio: hrRatio, color: '#e2f1ff' }) +
       mobiArcGauge({ icon: 'O₂', value: pctText(o2), label: 'OXYGEN', ratio: o2, color: o2Color }) +
-      mobiArcGauge({ icon: 'Rx', value: bdlVal != null ? Math.round((bdlVal / 3) * 100) + '%' : '—', label: 'BDL', ratio: bdlRatio, color: bdlColor });
+      mobiArcGauge({ icon: 'Rx', value: zgBdlText(bdlVal), label: 'BDL', ratio: bdlRatio, color: bdlColor });
 
     // 5-Gauge Environment Strip (Gravity, Atmosphere, Pressure, Ext Temp, Radiation)
     let atmoVal = '—';
     let atmoCls = 'muted';
-    if (env.breathable === true) { atmoVal = 'SAFE'; atmoCls = 'good'; }
-    else if (env.breathable === false) { atmoVal = 'UNSAFE'; atmoCls = 'crit'; }
+    atmoVal = zgAtmosphereText(env.breathable);
+    if (env.breathable === true) atmoCls = 'good';
+    else if (env.breathable === false) atmoCls = 'crit';
 
     const envStrip =
       '<div class="mg-env-item">' +
@@ -549,16 +582,16 @@
       '</div>' +
       '<div class="mg-env-item">' +
         '<div class="mg-env-ic">☢</div>' +
-        '<div class="mg-env-v">' + (validNum(env.radiation) ? num(env.radiation, 2) + ' R/s' : '—') + '</div>' +
+        '<div class="mg-env-v">' + zgRadiationText(env.radiation) + '</div>' +
         '<div class="mg-env-k">RADIATION</div>' +
       '</div>';
 
     // Location & Law
     const locArr = Array.isArray(a.location) ? a.location.filter(Boolean) : [];
     const locMain = locArr.length ? locArr[locArr.length - 1] : 'Unknown Location';
-    const jur = a.jurisdiction || 'Unmonitored';
+    const jur = zgJurisdictionText(a.jurisdiction);
     const cs = a.crimeStat || 0;
-    const arm = a.armistice === true ? 'ARMISTICE ZONE' : (a.armistice === false ? 'OPEN SPACE' : '—');
+    const arm = zgArmisticeText(a.armistice).toUpperCase();
 
     // Notifications (recent live events or jurisdiction summary)
     const evList = Array.isArray(s.events) ? s.events.slice(-3).reverse() : [];
@@ -606,10 +639,10 @@
           // Center/Main column: Health Panel (silhouette + 5 arc gauges + sustenance) + 5-Gauge Environment Strip
           '<div class="mg-col-main">' +
             '<section class="mg-card mg-health">' +
-              '<div class="mg-card-head"><span>HEALTH · OVERALL BIOMETRICS</span><span class="mg-chip">' + esc(ctx.mode === 'EVA' ? 'EVA SUIT' : 'ON FOOT') + '</span></div>' +
+              '<div class="mg-card-head"><span>HEALTH · OVERALL BIOMETRICS</span><span>' + (lowHealth ? '<span class="mg-chip mg-chip-low" title="App threshold: overall health at or below 5%">LOW HEALTH · APP THRESHOLD</span> ' : '') + '<span class="mg-chip">' + esc(ctx.mode === 'EVA' ? 'EVA SUIT' : 'ON FOOT') + '</span></span></div>' +
               '<div class="mg-health-body">' +
                 '<div class="mg-anat-wrap">' +
-                  global.ZG_VEHICLES.renderMobiAnatomySVG(hp, downed) +
+                  global.ZG_VEHICLES.renderMobiAnatomySVG(hp, false) +
                   '<div class="mg-anat-note">Overall status only · no limb injury feed</div>' +
                 '</div>' +
                 '<div class="mg-gauges-col">' + gauges + '</div>' +
@@ -644,6 +677,8 @@
   }
 
   global.ZG_GLANCE = {
-    render: render
+    render: render,
+    toggleAlertDrawer: toggleAlertDrawer,
+    isAlertDrawerOpen: function () { return alertDrawerOpen; }
   };
 })(window);
