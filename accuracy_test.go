@@ -251,3 +251,110 @@ func TestSharedJSResolverAgrees(t *testing.T) {
 		}
 	}
 }
+
+func TestAltitudeSentinelMasked(t *testing.T) {
+	hi := float32(1000000)
+	over := float32(2500000)
+	okAlt := float32(999999)
+	okRadar := float32(420)
+
+	fHi := &pb.TelemetryStreamResponse{
+		Vehicle: &pb.VehicleFrame{State: &pb.VehicleState{
+			Name: "Anvil Liberator",
+			Flight: &pb.VehicleFlight{Instruments: &pb.VehicleFlightInstruments{
+				Altitude:      &hi,
+				RadarAltitude: over,
+			}},
+		}},
+	}
+	s := norm(fHi)
+	if s.Vehicle.Altitude != nil {
+		t.Fatalf("altitude >= 1,000,000m must be masked to nil, got %v", *s.Vehicle.Altitude)
+	}
+	if s.Vehicle.RadarAlt != nil {
+		t.Fatalf("radarAlt >= 1,000,000m must be masked to nil, got %v", *s.Vehicle.RadarAlt)
+	}
+
+	fOk := &pb.TelemetryStreamResponse{
+		Vehicle: &pb.VehicleFrame{State: &pb.VehicleState{
+			Name: "Anvil Liberator",
+			Flight: &pb.VehicleFlight{Instruments: &pb.VehicleFlightInstruments{
+				Altitude:      &okAlt,
+				RadarAltitude: okRadar,
+			}},
+		}},
+	}
+	s2 := norm(fOk)
+	if s2.Vehicle.Altitude == nil || *s2.Vehicle.Altitude != 999999 {
+		t.Fatalf("valid altitude 999999 should be preserved, got %v", s2.Vehicle.Altitude)
+	}
+	if s2.Vehicle.RadarAlt == nil || *s2.Vehicle.RadarAlt != 420 {
+		t.Fatalf("valid radarAlt 420 should be preserved, got %v", s2.Vehicle.RadarAlt)
+	}
+}
+
+func TestShieldFaceNonFiniteSerializesAsNull(t *testing.T) {
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+	f := &pb.TelemetryStreamResponse{
+		Vehicle: &pb.VehicleFrame{State: &pb.VehicleState{
+			Name:    "Aegis Gladius",
+			Shields: &pb.VehicleShields{Level: 0.75, Faces: []float32{nan, 0.8, inf, 0.6}},
+		}},
+	}
+	s := norm(f)
+	if len(s.Vehicle.ShieldFaces) != 4 {
+		t.Fatalf("expected 4 shield faces, got %d", len(s.Vehicle.ShieldFaces))
+	}
+	if s.Vehicle.ShieldFaces[0] != nil || s.Vehicle.ShieldFaces[2] != nil {
+		t.Fatalf("non-finite shield faces must sanitize to nil, got %+v", s.Vehicle.ShieldFaces)
+	}
+	if s.Vehicle.ShieldFaces[1] == nil || math.Abs(*s.Vehicle.ShieldFaces[1]-0.8) > 1e-5 {
+		t.Fatalf("valid shield face 1 not preserved: %+v", s.Vehicle.ShieldFaces[1])
+	}
+	b, err := json.Marshal(s.Vehicle.ShieldFaces)
+	if err != nil {
+		t.Fatalf("marshal shieldFaces failed: %v", err)
+	}
+	var decoded []*float64
+	if err := json.Unmarshal(b, &decoded); err != nil {
+		t.Fatalf("unmarshal shieldFaces failed: %v", err)
+	}
+	if decoded[0] != nil || decoded[2] != nil {
+		t.Fatalf("expected JSON null for non-finite shield faces, got %s", string(b))
+	}
+}
+
+func TestSteadyMinorWarningSerialized(t *testing.T) {
+	f := &pb.TelemetryStreamResponse{
+		Vehicle: &pb.VehicleFrame{State: &pb.VehicleState{
+			Name: "Anvil Liberator",
+			Annunciators: &pb.VehicleAnnunciator{
+				Cool: pb.VehicleAnnunciator_ANNUNCIATOR_STATE_MINOR_ON,
+			},
+		}},
+	}
+	s := norm(f)
+	found := false
+	for _, a := range s.Vehicle.Annunciators {
+		if a.Name == "COOL" && a.State == "minor" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected COOL steady minor annunciator, got %+v", s.Vehicle.Annunciators)
+	}
+}
+
+func TestAllKeyVehicleDemoScenes(t *testing.T) {
+	for _, sc := range []string{"anvil", "cyclone", "cyclone_seat", "ursa", "argo", "salvage", "aegis", "onfoot", "quantum", "turret"} {
+		sim := &demoSim{scene: sc}
+		s := sim.frame(time.Now())
+		if s.Version != "4.1.0" {
+			t.Fatalf("scene %s version = %q, want 4.1.0", sc, s.Version)
+		}
+		if s.ResolvedMode == "" {
+			t.Fatalf("scene %s has empty ResolvedMode", sc)
+		}
+	}
+}

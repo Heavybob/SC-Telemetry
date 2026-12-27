@@ -5,7 +5,14 @@
 
 ZG Telemetry Deck is a single, standalone Windows app. It reads Star Citizen's official local Telemetry API (`sc.game.telemetry.v1.GameTelemetryService.TelemetryStream` on `127.0.0.1:2942`) and shows live cockpit-style displays in your browser, on a side monitor, or as a transparent overlay in OBS Studio.
 
-Current version: **v4.0.5** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+Current version: **v4.1.0** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+
+## What's New in v4.1.0 (Glance View, Exact-Class SVGs & On-Foot mobiGlas)
+
+- **Default Glance View (+ Preserved Expanded Mode):** Calm, zero-scroll 3-zone cockpit layout (Flight, Vehicle Condition, Range & Status) with an exception-first alert bar and 2-line objective strip on both 1280×720 landscape and 1080×1920 portrait monitors. Switch anytime between **Glance** and **Expanded** (all customizable panels, full annunciator grid, 9-cell power bus, IFCS chips) in Settings or via `?view=glance|expanded`.
+- **Exact-Class Original SVG Silhouettes (First 6 Classes):** Crisp, original top-down vector schematics for **Anvil Liberator**, **Tumbril Cyclone**, **RSI Ursa**, **Argo MOLE**, **Drake Vulture**, and **Aegis Gladius** paired with real 1/2/4-face shield arcs (plus an honest generic fallback for other hulls).
+- **On-Foot mobiGlas Redesign:** Smoked-glass rounded cards with an overall biometric silhouette (no faked limb injuries), 5 circular arc gauges (Health, Temp, Heart Rate, O₂, BDL), Nutrition/Hydration bars, a 5-gauge Environment strip, Contracts, Notifications, and Law/Location.
+- **Accuracy Polish:** Masked CIG's `>= 1,000,000 m` unavailable-altitude sentinel at the Go normalization boundary, serialized non-finite shield faces as `null` (never red `0%`), preserved `NOT REPORTED` for silent armed hoverbikes (Mirai Pulse/Nox), included steady minor warnings in Master Caution, labeled ship passengers as Crew Vitals / Environment, fixed PFD speed tape tick math, and added immediate disconnect/stale handling on both the dashboard and OBS chyron.
 
 ## Key Features
 

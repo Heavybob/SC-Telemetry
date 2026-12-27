@@ -291,6 +291,16 @@ func derive(s *Snapshot) {
 
 func badF(x float64) bool { return math.IsNaN(x) || math.IsInf(x, 0) }
 
+// CIG SDK fields.toml masks altitude and radar_altitude >= 1,000,000 m as unavailable.
+const unavailableAltitudeM = 1_000_000.0
+
+func cleanAlt(p *float64) *float64 {
+	if p == nil || badF(*p) || *p >= unavailableAltitudeM {
+		return nil
+	}
+	return p
+}
+
 func cleanP(p *float64) *float64 {
 	if p != nil && badF(*p) {
 		return nil
@@ -347,14 +357,12 @@ func sanitizeSnapshot(s *Snapshot) {
 	if v := s.Vehicle; v != nil {
 		v.Hull, v.ShieldLevel = cleanP(v.Hull), cleanP(v.ShieldLevel)
 		v.H2, v.QTFuel = cleanP(v.H2), cleanP(v.QTFuel)
-		v.Speed, v.Altitude, v.RadarAlt, v.VSI = cleanP(v.Speed), cleanP(v.Altitude), cleanP(v.RadarAlt), cleanP(v.VSI)
+		v.Speed, v.Altitude, v.RadarAlt, v.VSI = cleanP(v.Speed), cleanAlt(v.Altitude), cleanAlt(v.RadarAlt), cleanP(v.VSI)
 		v.AtmoDensity, v.Heading = cleanP(v.AtmoDensity), cleanP(v.Heading)
 		v.G, v.GPeak = cleanP(v.G), cleanP(v.GPeak)
 		v.BoostOutput, v.BoostReserve = cleanP(v.BoostOutput), cleanP(v.BoostReserve)
 		for i, f := range v.ShieldFaces {
-			if badF(f) {
-				v.ShieldFaces[i] = -1 // sentinel: rendered as not reported
-			}
+			v.ShieldFaces[i] = cleanP(f)
 		}
 		if q := v.Quantum; q != nil {
 			q.Spool, q.Calib = cleanV(q.Spool), cleanV(q.Calib)

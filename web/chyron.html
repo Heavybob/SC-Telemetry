@@ -431,7 +431,24 @@ html,body{
     const url = scene ? ('/events?scene=' + encodeURIComponent(scene)) : '/events';
     const es = new EventSource(url);
     es.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch (_) {} };
-    es.onerror = () => { es.close(); setTimeout(connect, 1800); };
+    es.onerror = () => {
+      es.close();
+      // v4.1.0: immediately neutralize stale live readout & reset quantum progress on disconnect
+      qtPeakKm = null;
+      qtLastDest = '';
+      if (autohide) {
+        bar.classList.add('hide');
+      } else {
+        $('modeBadge').textContent = 'OFFLINE';
+        $('modeBadge').className = 'mode-pill';
+        $('vName').textContent = 'Connection Lost';
+        $('vSub').textContent = 'Reconnecting to local telemetry bridge…';
+        $('b1V').textContent = '—'; $('b2V').textContent = '—';
+        setBar($('b1F'), null); setBar($('b2F'), null);
+        bar.classList.remove('qt-mode');
+      }
+      setTimeout(connect, 1800);
+    };
   }
   connect();
 })();

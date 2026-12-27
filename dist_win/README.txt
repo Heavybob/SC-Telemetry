@@ -1,5 +1,5 @@
 ================================================================
-  ZG TELEMETRY DECK v4.0.5 — STAR CITIZEN 5.0 LOCAL TELEMETRY
+  ZG TELEMETRY DECK v4.1.0 — STAR CITIZEN 5.0 LOCAL TELEMETRY
   an app brought to you by ZG. (and Grok)
   Made by the Community · Strictly Display-Only · Local-Only
 ================================================================
@@ -76,6 +76,21 @@ Independent, unofficial community project; neither endorsed nor supported by
 Roberts Space Industries or Cloud Imperium Games. Star Citizen, Roberts Space
 Industries, and all related images, trademarks, and game content are the
 property of Cloud Imperium Rights LLC and Cloud Imperium Games.
+
+WHAT'S NEW IN v4.1.0 (GLANCE VIEW, EXACT-CLASS SVGs & MOBIGLAS)
+---------------------------------------------------------------
+- Default Glance view (3-zone cockpit, exception-first alerts, no-scroll
+  on 1280x720 landscape and 1080x1920 portrait) + preserved Expanded mode
+  (?view=glance|expanded or toggle in Settings).
+- First 6 exact-class original top-down SVG silhouettes: Anvil Liberator,
+  Tumbril Cyclone, RSI Ursa, Argo MOLE, Drake Vulture, Aegis Gladius.
+- Redesigned On-Foot mobiGlas view with smoked-glass panels, overall
+  biometrics silhouette, 5 circular arc gauges, and 5-gauge Environment strip.
+- Accuracy polish: >= 1,000,000 m altitude sentinel masked to unavailable,
+  non-finite shield faces serialize as null (never red 0%), silent armed
+  hoverbikes show NOT REPORTED, steady minor warnings trigger Master Caution,
+  ship passengers show Crew Vitals / Environment, and immediate EventSource
+  disconnect/stale handling on both dashboard and /chyron.
 
 WHAT'S NEW IN v4.0.5 (ACCURACY PASS)
 -----------------------------------

@@ -139,6 +139,7 @@
 <main id="main">
   <!-- Visual-Only Master Caution / Warning Banner (Zero Audio) -->
   <div id="masterCaution" class="mc-banner" hidden></div>
+  <div id="glanceRoot" class="glance-root"></div>
   <div id="grid" class="grid"></div>
 </main>
 
@@ -271,7 +272,7 @@
     <span class="rib-item rib-shard"><span class="rib-k">SHARD</span><b id="ribShard">—</b></span>
   </div>
   <div class="rib-group rib-right">
-    <span id="ribVer" class="rib-muted">v4.0.1</span>
+    <span id="ribVer" class="rib-muted">v4.1.0</span>
   </div>
 </footer>
 
@@ -287,6 +288,24 @@
     </div>
 
     <div class="modal-body">
+      <!-- View Density & Layout Mode (v4.1.0) -->
+      <div class="m-sec" id="secViewMode">
+        <div class="m-sec-head">
+          <h3>View Density &amp; Layout</h3>
+          <div class="view-seg" role="group" aria-label="View Density">
+            <button type="button" id="viewGlanceBtn" class="ctl ctl-accent">Glance (Default)</button>
+            <button type="button" id="viewExpandedBtn" class="ctl">Expanded (Custom Grid)</button>
+          </div>
+        </div>
+        <p class="m-note"><strong>Glance</strong> shows a calm, no-scroll 3-zone cockpit (and smoked-glass mobiGlas On-Foot view) with exception-first alerts. <strong>Expanded</strong> reveals all customizable panels, power bus, full annunciator grid, and top-bar telemetry pills.</p>
+        <div class="m-kv-row" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">
+          <div class="m-kv"><span>Balance:</span><b id="modalCredits">— aUEC</b></div>
+          <div class="m-kv"><span>Session Δ:</span><b id="modalDelta">+0 aUEC</b></div>
+          <div class="m-kv"><span>Deaths / Incap:</span><b id="modalDeaths">0D · 0I</b></div>
+          <div class="m-kv"><span>FPS / Ping:</span><b id="modalDiag">—</b></div>
+        </div>
+      </div>
+
       <!-- Session Counters (Web & OBS) -->
       <div class="m-sec">
         <div class="m-sec-head">
@@ -357,7 +376,7 @@
         <div class="about-hero">
           <img src="/img/zg_logo.png" alt="Zylla Gaming Emblem" class="about-logo">
           <div>
-            <div class="about-brand">Zylla Gaming · ZG Telemetry Deck v4.0.5</div>
+            <div class="about-brand">Zylla Gaming · ZG Telemetry Deck v4.1.0</div>
             <div class="about-sub">an app brought to you by ZG. (and Grok) · Made by the Community</div>
           </div>
         </div>
@@ -395,6 +414,8 @@
 </div>
 
 <script src="/common.js"></script>
+<script src="/vehicles.js"></script>
+<script src="/glance.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

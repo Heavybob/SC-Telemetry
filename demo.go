@@ -47,6 +47,15 @@ type demoSim struct {
 	seq   uint64
 }
 
+func pfSlice(vals ...float64) []*float64 {
+	out := make([]*float64, len(vals))
+	for i, v := range vals {
+		x := v
+		out[i] = &x
+	}
+	return out
+}
+
 func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 func wave(t, period, phase float64) float64 {
 	return math.Sin(2*math.Pi*(t/period) + phase)
@@ -205,7 +214,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			Type:         "GROUND",
 			Hull:         p(0.94),
 			ShieldLevel:  p(sh),
-			ShieldFaces:  []float64{sh, sh - 0.03, sh - 0.02, sh - 0.01},
+			ShieldFaces:  pfSlice(sh, sh - 0.03, sh - 0.02, sh - 0.01),
 			H2:           p(0.76),
 			Speed:        p(spd),
 			Heading:      p(hdg),
@@ -277,7 +286,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			MMSpooled:    true,
 			Hull:         p(0.98),
 			ShieldLevel:  p(0.96),
-			ShieldFaces:  []float64{0.97, 0.96, 0.95, 0.96},
+			ShieldFaces:  pfSlice(0.97, 0.96, 0.95, 0.96),
 			H2:           p(0.71),
 			QTFuel:       p(0.64),
 			Speed:        p(2.4 + 0.8*wave(t, 8, 0)),
@@ -359,7 +368,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			MMSpooled:    true,
 			Hull:         p(0.95),
 			ShieldLevel:  p(0.91),
-			ShieldFaces:  []float64{0.91},
+			ShieldFaces:  pfSlice(0.91),
 			H2:           p(0.68),
 			QTFuel:       p(0.57),
 			Speed:        p(spd),
@@ -443,7 +452,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			MMSpooled:    true,
 			Hull:         p(0.89),
 			ShieldLevel:  p(0.74),
-			ShieldFaces:  []float64{0.74}, // Redeemer: 6x S2 FullStop bubble shields
+			ShieldFaces:  pfSlice(0.74), // Redeemer: 6x S2 FullStop bubble shields
 			H2:           p(0.79),
 			QTFuel:       p(0.68),
 			Speed:        p(184 + 14*wave(t, 8, 0)),
@@ -551,7 +560,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			Type:         "GROUND",
 			Hull:         p(0.96),
 			ShieldLevel:  p(0.84),
-			ShieldFaces:  []float64{0.84},
+			ShieldFaces:  pfSlice(0.84),
 			H2:           p(0.82),
 			Speed:        p(spd),
 			Heading:      p(hdg),
@@ -611,7 +620,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			MMSpooled:      true,
 			Hull:           p(0.98),
 			ShieldLevel:    p(0.88),
-			ShieldFaces:    []float64{0.92, 0.88, 0.95, 0.76},
+			ShieldFaces:  pfSlice(0.92, 0.88, 0.95, 0.76),
 			H2:             p(0.84),
 			QTFuel:         p(0.73),
 			Speed:          p(114 + 5*wave(t, 10, 0)),
@@ -705,7 +714,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			MMSpooled:    true,
 			Hull:         p(0.98),
 			ShieldLevel:  p(0.0),
-			ShieldFaces:  []float64{0, 0, 0, 0},
+			ShieldFaces:  pfSlice(0, 0, 0, 0),
 			H2:           p(0.84),
 			QTFuel:       p(0.78),
 			Speed:        p(215000000),
@@ -768,7 +777,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			Type:         "GROUND",
 			Hull:         p(0.96),
 			ShieldLevel:  p(0.91),
-			ShieldFaces:  []float64{0.91},
+			ShieldFaces:  pfSlice(0.91),
 			H2:           p(0.88),
 			Speed:        p(spd),
 			Heading:      p(hdg),
@@ -835,7 +844,7 @@ func (d *demoSim) frame(now time.Time) *Snapshot {
 			MMSpooled:     true,
 			Hull:          p(0.89),
 			ShieldLevel:   p(shAvg),
-			ShieldFaces:   []float64{front, back, left, right},
+			ShieldFaces:  pfSlice(front, back, left, right),
 			H2:            p(0.74),
 			QTFuel:        p(0.68),
 			Speed:         p(245 + 58*wave(t, 5, 0)),
@@ -921,9 +930,9 @@ func makeManufacturerScene(scene string, t float64) (*ActorOut, *VehicleOut, *We
 	if !ok {
 		sp = table["drake"]
 	}
-	var faces []float64
+	var faces []*float64
 	for i := 0; i < sp.faces; i++ {
-		faces = append(faces, clamp01(0.92+0.04*wave(t, 9, float64(i))))
+		faces = append(faces, p(clamp01(0.92+0.04*wave(t, 9, float64(i)))))
 	}
 	ao := &ActorOut{
 		Player:       "Bear_ZG",

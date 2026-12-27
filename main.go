@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "4.0.5"
+const version = "4.1.0"
 
 // ---------- config ----------
 
@@ -387,7 +387,7 @@ type VehicleOut struct {
 	MMSpooled      bool            `json:"mmSpooled"`
 	Hull           *float64        `json:"hull"`
 	ShieldLevel    *float64        `json:"shieldLevel"`
-	ShieldFaces    []float64       `json:"shieldFaces"`
+	ShieldFaces    []*float64      `json:"shieldFaces"`
 	H2             *float64        `json:"h2"`
 	QTFuel         *float64        `json:"qtFuel"`
 	Speed          *float64        `json:"speed"`
@@ -678,7 +678,7 @@ func normalize(f *pb.TelemetryStreamResponse, cc *contractCache, eventRing *[]Ev
 		if sh := v.GetShields(); sh != nil {
 			vo.ShieldLevel = p(f64(sh.GetLevel()))
 			for _, x := range sh.GetFaces() {
-				vo.ShieldFaces = append(vo.ShieldFaces, f64(x))
+				vo.ShieldFaces = append(vo.ShieldFaces, cleanPF(f64(x)))
 			}
 		}
 		if fl := v.GetFlight(); fl != nil {
@@ -686,8 +686,8 @@ func normalize(f *pb.TelemetryStreamResponse, cc *contractCache, eventRing *[]Ev
 				vo.H2 = p(f64(in.GetHydrogenFuel()))
 				vo.QTFuel = pf64(in.QuantumFuel)
 				vo.Speed = p(f64(in.GetSpeed()))
-				vo.Altitude = pf64(in.Altitude)
-				vo.RadarAlt = p(f64(in.GetRadarAltitude()))
+				vo.Altitude = cleanAlt(pf64(in.Altitude))
+				vo.RadarAlt = cleanAlt(p(f64(in.GetRadarAltitude())))
 				vo.VSI = p(f64(in.GetVerticalSpeedIndicator()))
 				vo.AtmoDensity = p(f64(in.GetAtmosphericDensity()))
 				vo.Heading = p(f64(in.GetHeading()))

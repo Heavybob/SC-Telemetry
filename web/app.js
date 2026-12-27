@@ -27,6 +27,10 @@
   let themeOverride = P.get('theme') || localStorage.getItem('zg_theme') || 'auto';
   let hcOn = P.get('hc') === '1' || localStorage.getItem('zg_hc') === '1';
   let pulseOn = localStorage.getItem('zg_pulse') !== '0';
+  let viewMode = (P.get('view') === 'expanded' || P.get('view') === 'glance')
+    ? P.get('view')
+    : (localStorage.getItem('zg_view_v41') || 'glance');
+  let bridgeConnected = true;
   let activeScene = P.get('scene') || '';
   let lastSnap = null;
   let currentMode = '';
@@ -91,6 +95,33 @@
   document.body.classList.toggle('hc', hcOn);
   $('hcBtn').classList.toggle('on', hcOn);
   $('pulseToggle').checked = pulseOn;
+  function setViewMode(vm) {
+    viewMode = vm === 'expanded' ? 'expanded' : 'glance';
+    localStorage.setItem('zg_view_v41', viewMode);
+    document.documentElement.dataset.view = viewMode;
+    document.body.classList.toggle('view-glance', viewMode === 'glance');
+    document.body.classList.toggle('view-expanded', viewMode === 'expanded');
+    const gb = $('viewGlanceBtn'), eb = $('viewExpandedBtn');
+    if (gb) gb.classList.toggle('ctl-accent', viewMode === 'glance');
+    if (eb) eb.classList.toggle('ctl-accent', viewMode === 'expanded');
+    if (lastSnap) render(lastSnap);
+  }
+  document.documentElement.dataset.view = viewMode;
+  document.body.classList.toggle('view-glance', viewMode === 'glance');
+  document.body.classList.toggle('view-expanded', viewMode === 'expanded');
+  if ($('viewGlanceBtn')) $('viewGlanceBtn').addEventListener('click', () => setViewMode('glance'));
+  if ($('viewExpandedBtn')) $('viewExpandedBtn').addEventListener('click', () => setViewMode('expanded'));
+  if ($('glanceRoot')) {
+    $('glanceRoot').addEventListener('click', e => {
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === 'expanded') { setViewMode('expanded'); return; }
+      if (act === 'diag' || act === 'session') {
+        $('aboutModal').hidden = false;
+      }
+    });
+  }
 
   // Populate dynamic OBS URLs based on current host/port
   const baseOrigin = location.origin;
@@ -134,7 +165,7 @@
     const dirs = ['N','NE','E','SE','S','SW','W','NW'];
     return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
   };
-  const levelCls = x => x == null ? '' : (x < 0.25 ? 'crit' : x < 0.5 ? 'warn' : 'good');
+  const levelCls = x => (x == null || isNaN(x) || x < 0) ? '' : (x < 0.25 ? 'crit' : x < 0.5 ? 'warn' : 'good');
   const hcSym = cls => hcOn ? (cls === 'crit' ? '▲ ' : cls === 'warn' ? '◆ ' : cls === 'good' ? '● ' : '') : '';
 
   // Manufacturer -> Theme mapping (all 17 palettes)
@@ -280,10 +311,13 @@
     const vsi = (v.vsi != null && !isNaN(v.vsi)) ? v.vsi : null;
     const sp = spdFmt(v.speed);
 
-    // Airspeed vertical tape ticks (5 steps around current speed)
-    const spdStep = spd > 400 ? 100 : (spd > 120 ? 50 : 20);
-    const spdBase = Math.round(spd / spdStep) * spdStep;
-    const spdTicks = spd == null ? '' : [2, 1, 0, -1, -2].map(i => {
+    // Airspeed vertical tape ticks (numeric speed in matching unit: m/s or km/s)
+    const spdInKm = spd != null && spd >= 10000;
+    const spdNum = spd == null ? null : (spdInKm ? spd / 1000 : spd);
+    const spdUnitLbl = spdInKm ? 'SPEED (km/s)' : 'SPEED (m/s)';
+    const spdStep = spdNum == null ? 20 : (spdNum > 400 ? 100 : (spdNum > 120 ? 50 : 20));
+    const spdBase = spdNum == null ? 0 : Math.round(spdNum / spdStep) * spdStep;
+    const spdTicks = spdNum == null ? '' : [2, 1, 0, -1, -2].map(i => {
       const val = Math.max(0, spdBase + i * spdStep);
       return '<div class="pfd-tick-row ' + (i === 0 ? 'major' : '') + '"><span>' + num(val, 0) + '</span></div>';
     }).join('');
@@ -317,7 +351,7 @@
       + '<div class="pfd-core">'
       // Left Column: Vertical Airspeed Tape + Boost
       + '  <div class="pfd-tape-col">'
-      + '    <div class="pfd-tape-hdr">SPEED</div>'
+      + '    <div class="pfd-tape-hdr">' + spdUnitLbl + '</div>'
       + '    <div class="pfd-tape spd">'
       +        spdTicks
       + '      <div class="pfd-ptr"><div class="pfd-ptr-val">' + esc(sp.v) + '</div><div class="pfd-ptr-unit">' + esc(sp.u) + '</div></div>'
@@ -418,7 +452,7 @@
   }
 
   function shieldColor(val) {
-    if (val == null || isNaN(val)) return 'rgba(148,163,184,.22)';
+    if (val == null || isNaN(val) || val < 0) return 'rgba(148,163,184,.22)';
     if (val <= 0.01) return 'rgba(242,72,72,.35)';
     if (val < 0.25) return 'var(--crit)';
     if (val < 0.50) return 'var(--warn)';
@@ -443,16 +477,22 @@
       const val = f.length === 1 ? f[0] : level;
       arcs = '<circle cx="80" cy="80" r="64" stroke="' + shieldColor(val) + '" stroke-width="7" fill="none" stroke-dasharray="14 6"/>';
     }
+    const exact = window.ZG_VEHICLES ? window.ZG_VEHICLES.resolve(v, '', false) : null;
+    const bodySvg = exact ? exact.svg : wire;
+    const noteTxt = exact && exact.matched
+      ? 'ILLUSTRATIVE OUTLINE · NOT COMPONENT DAMAGE'
+      : 'GENERIC SCHEMATIC · NOT AN EXACT CLASS OUTLINE';
     return '<div class="shield-svg-box"><svg viewBox="0 0 160 160">'
       + '<circle cx="80" cy="80" r="64" stroke="rgba(255,255,255,.07)" stroke-width="8" fill="none"/>'
-      + arcs + wire + '</svg><div class="wf-note" style="font-size:9px;letter-spacing:.08em;opacity:.55;text-align:center">ILLUSTRATIVE SCHEMATIC · NOT AN EXACT CLASS OUTLINE</div></div>';
+      + arcs + bodySvg + '</svg><div class="wf-note" style="font-size:9px;letter-spacing:.08em;opacity:.55;text-align:center">' + noteTxt + '</div></div>';
   }
 
   function shieldSectorReadouts(faces, level) {
     const f = Array.isArray(faces) ? faces : [];
     const cell = (lbl, val) => {
-      const cls = levelCls(val);
-      return '<div class="sh-sec"><span>' + lbl + '</span><b class="' + cls + '">' + pct(val) + '</b></div>';
+      const ok = val != null && !isNaN(val) && val >= 0;
+      const cls = ok ? levelCls(val) : '';
+      return '<div class="sh-sec"><span>' + lbl + '</span><b class="' + cls + '">' + (ok ? pct(val) : '—') + '</b></div>';
     };
     if (f.length >= 4) {
       return '<div class="shield-sectors">'
@@ -472,7 +512,8 @@
   // QTM never exists on ground vehicles; open-cab buggies (base Cyclone, ROC, PTV, STV, bikes)
   // also lack Gravity generators and Life Support; unarmed variants lack Weapons.
   const OPEN_CAB_RE = /(CYCLONE|ROC(?!K)|\bPTV\b|\bSTV\b|MULE|\bNOX\b|DRAGONFLY|HOVERQUAD|RANGER|X1)/i;
-  const ARMED_GROUND_RE = /(CYCLONE[-_ ]?(TR|AA|MT)|BALLISTA|\bNOVA\b|STORM|SPARTAN|CENTURION|\bMTC\b)/i;
+  // Only mark weapons N/A for explicitly unarmed utility buggies; armed hoverbikes (Pulse, Nox, Dragonfly, X1) stay NOT REPORTED when silent.
+  const UNARMED_GROUND_RE = /(\bPTV\b|\bSTV\b|MULE|HOVERQUAD|RANGER|\bCSV\b)/i;
   // Model heuristics may only mark a subsystem N/A when the game reports nothing
   // genuine for it. Reported weapons / quantum / power states always win.
   function reportedAnn(v, k) {
@@ -494,7 +535,7 @@
       if (!(v.power && v.power['Gravity'] === true)) na.add('GRAVITY');
       if (!(v.power && v.power['Life Support'] === true)) na.add('LIFE SUPPORT');
     }
-    if (!ARMED_GROUND_RE.test(name) && !weaponsReported) { na.add('WPN'); na.add('MISL'); na.add('WEAPONS'); }
+    if (UNARMED_GROUND_RE.test(name) && !weaponsReported) { na.add('WPN'); na.add('MISL'); na.add('WEAPONS'); }
     return na;
   }
   function isOpenCabGround(v) {
@@ -924,13 +965,20 @@
             cards.push('<div class="haz-card ' + (vit.intoxication >= 2 ? 'crit' : '') + '"><div class="haz-icon">+</div><div><div class="haz-t">' + (lvls[vit.intoxication] || 'BDL ' + vit.intoxication) + '</div><div class="haz-s">Medpen / drug blood level elevated — detox pen advised</div></div></div>');
           }
           if (!cards.length) {
-            // Only claim nominal when the supporting telemetry was actually reported.
-            const haveEnv = Boolean(a.environment) && env.breathable != null;
+            // Only claim nominal when ALL supporting hazard sensors (breathable, temp, rads, BDL) were reported.
+            const haveBreath = Boolean(a.environment) && env.breathable != null;
+            const haveTemp = Boolean(a.environment) && env.extTempC != null;
+            const haveRad = Boolean(a.environment) && env.radiation != null;
             const haveVit = Boolean(a.vitals) && vit.intoxication != null;
-            if (haveEnv && haveVit && env.breathable === true) {
-              cards.push('<div class="haz-card good"><div class="haz-icon">✓</div><div><div class="haz-t">NO HAZARDS REPORTED</div><div class="haz-s">Breathable atmosphere · BDL 0 (Sober) · no radiation or thermal alert</div></div></div>');
+            if (haveBreath && haveTemp && haveRad && haveVit && env.breathable === true) {
+              cards.push('<div class="haz-card good"><div class="haz-icon">✓</div><div><div class="haz-t">NO HAZARDS REPORTED</div><div class="haz-s">Breathable · BDL 0 · Temp ' + num(env.extTempC, 1) + '°C · Rads ' + num(env.radiation, 2) + ' (app caution thresholds)</div></div></div>');
             } else {
-              cards.push('<div class="haz-card"><div class="haz-icon">—</div><div><div class="haz-t">HAZARD STATUS NOT REPORTED</div><div class="haz-s">Waiting for environment and vitals telemetry</div></div></div>');
+              const missing = [];
+              if (!haveBreath) missing.push('atmosphere');
+              if (!haveTemp) missing.push('temperature');
+              if (!haveRad) missing.push('radiation');
+              if (!haveVit) missing.push('BDL');
+              cards.push('<div class="haz-card"><div class="haz-icon">—</div><div><div class="haz-t">PARTIAL / UNREPORTED HAZARD SENSORS</div><div class="haz-s">Not reported: ' + missing.join(', ') + ' (app caution thresholds)</div></div></div>');
             }
           }
           return '<div class="hazard-strip">' + cards.join('') + '</div>';
@@ -1033,8 +1081,15 @@
     { id: 'location', title: 'Location, Jurisdiction & Law', sub: () => 'NAV', span: 'c6', render: s => locationBody(s.actor) },
     { id: 'contract', title: 'Tracked Contract & Objectives', sub: () => 'MOBIGLAS', span: 'c12', render: s => contractBody(s.actor) }
   ];
+  const SEATED_CREW_PANELS = [
+    { id: 'crew_seat', title: 'Crew Seat Active', sub: s => { const sid = seatIdentityFor(s.actor); return sid ? sid.manufacturer.toUpperCase() : 'CREW'; }, span: 'c6', render: seatSummaryBody },
+    { id: 'crew_env', title: 'Environment', sub: () => 'CABIN', span: 'c6', render: groundEnvBody },
+    { id: 'crew_vitals', title: 'Crew Vitals', sub: () => 'BIOMETRICS', span: 'c6', render: driverVitalsBody },
+    { id: 'location', title: 'Location, Jurisdiction & Law', sub: () => 'NAV', span: 'c6', render: s => locationBody(s.actor) },
+    { id: 'contract', title: 'Tracked Contract & Objectives', sub: () => 'MOBIGLAS', span: 'c12', render: s => contractBody(s.actor) }
+  ];
   function panelsFor(mode, snap) {
-    if (mode === 'SEATED') return GROUND_SEAT_PANELS;
+    if (mode === 'SEATED') return SEATED_CREW_PANELS;
     if ((mode === 'GROUND' || mode === 'MINING' || mode === 'SALVAGE') && snap && groundSeatOnly(snap)) return GROUND_SEAT_PANELS;
     return MODE_PANELS[mode] || MODE_PANELS.ON_FOOT;
   }
@@ -1233,9 +1288,9 @@
     const anns = (v && v.annunciators) || [];
     const stall = Boolean(ffb && ffb.stickShaker > 0.05);
     const majors = anns.filter(a => a.state === 'major' || a.state === 'major-flash');
-    const flashMinors = anns.filter(a => a.state === 'minor-flash');
+    const minors = anns.filter(a => a.state === 'minor' || a.state === 'minor-flash');
 
-    if (!stall && !majors.length && !flashMinors.length) {
+    if (!stall && !majors.length && !minors.length) {
       el.hidden = true;
       return;
     }
@@ -1251,7 +1306,7 @@
     let html = '<span class="mc-lead">' + (isCrit ? 'MASTER WARNING' : 'MASTER CAUTION') + '</span>';
     if (stall) html += '<span class="mc-pill stall">STICK SHAKER</span>';
     majors.forEach(a => { html += '<span class="mc-pill">' + esc((labelMap[a.name] || a.name) + stateTag(a.state) + (a.state === 'major-flash' ? ' · FLASHING' : '')) + '</span>'; });
-    flashMinors.forEach(a => { html += '<span class="mc-pill">' + esc((labelMap[a.name] || a.name) + ' · MINOR · FLASHING') + '</span>'; });
+    minors.forEach(a => { html += '<span class="mc-pill">' + esc((labelMap[a.name] || a.name) + ' · MINOR' + (a.state === 'minor-flash' ? ' · FLASHING' : '')) + '</span>'; });
     el.innerHTML = html;
     el.hidden = false;
   }
@@ -1454,7 +1509,27 @@
       ? num(g.serverFps, 1) + (g.serverHitches ? ' (' + g.serverHitches + 'h)' : '')
       : '—';
     $('ribShard').textContent = g.shard || '—';
-    $('ribVer').textContent = 'v' + (s.version || '4.0.5');
+    $('ribVer').textContent = 'v' + (s.version || '4.1.0');
+
+    // Populate Settings modal session & diagnostics summary
+    if ($('modalCredits')) $('modalCredits').textContent = (a && a.uecBalance != null) ? num(a.uecBalance, 0) + ' aUEC' : '— aUEC';
+    if ($('modalDelta')) $('modalDelta').textContent = deltaFmt(sess.uecDelta != null ? sess.uecDelta : 0);
+    if ($('modalDeaths')) $('modalDeaths').textContent = (sess.deaths || 0) + 'D · ' + (sess.incaps || 0) + 'I';
+    if ($('modalDiag')) $('modalDiag').textContent = (g.fps != null ? Math.round(g.fps) + ' FPS' : '—') + ' · ' + (g.pingMs != null ? Math.round(g.pingMs) + ' ms' : '—');
+
+    // Glance mode header refinement: concise "ROLE / SCM · Location" subtitle
+    if (viewMode === 'glance') {
+      const ctxGl = zgResolveContext(s);
+      const locLast = L.length ? L[L.length - 1] : '';
+      const rolePart = mode === 'GROUND' ? (seatTxt ? seatTxt.toUpperCase() : 'DRIVER')
+        : mode === 'SEATED' ? (seatTxt ? seatTxt.toUpperCase() : 'CREW')
+        : mode === 'ON_FOOT' ? (a && a.locomotion === 'EVA' ? 'EVA' : 'ON FOOT')
+        : (modeTxt + (v && v.masterMode ? ' / ' + (v.masterMode === 'NAVIGATION' ? 'NAV' : v.masterMode) : ''));
+      $('shipSub').textContent = [rolePart, locLast].filter(Boolean).join(' · ') || 'Local Star Citizen 5.0 Telemetry';
+      if (window.ZG_GLANCE) {
+        window.ZG_GLANCE.render($('glanceRoot'), s, ctxGl, { bridgeConnected });
+      }
+    }
 
     // Modular Grid Build / Patch
     // v4.0.4: also rebuild when ground layout flips between seat-only and full vehicle
@@ -1657,10 +1732,26 @@
     if (es) es.close();
     const url = activeScene ? ('/events?scene=' + encodeURIComponent(activeScene)) : '/events';
     es = new EventSource(url);
+    es.onopen = () => {
+      bridgeConnected = true;
+      document.body.classList.remove('bridge-lost');
+    };
     es.onmessage = ev => {
+      bridgeConnected = true;
+      document.body.classList.remove('bridge-lost');
       try { render(JSON.parse(ev.data)); } catch (_) {}
     };
     es.onerror = () => {
+      bridgeConnected = false;
+      document.body.classList.add('bridge-lost');
+      if (es) { try { es.close(); } catch (_) {} }
+      $('stDot').className = 'dot offline';
+      $('stTxt').textContent = 'OFFLINE';
+      $('alertBanner').classList.add('show');
+      $('alertMsg').textContent = 'CONNECTION LOST — Local telemetry bridge disconnected. Displayed data is stale. Reconnecting…';
+      if (viewMode === 'glance' && lastSnap && window.ZG_GLANCE) {
+        window.ZG_GLANCE.render($('glanceRoot'), lastSnap, zgResolveContext(lastSnap), { bridgeConnected: false });
+      }
       setTimeout(connect, 1800);
     };
   }

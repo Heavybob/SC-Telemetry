@@ -1138,3 +1138,753 @@ body.portrait .tb-persist{flex-wrap:wrap}
 /* v4.0.5: annunciator state not reported */
 .ann.nr{opacity:.38;border-style:dotted;color:var(--muted)}
 .ann.nr::after{content:'';}
+
+
+/* ============================================================================
+   ZG TELEMETRY DECK v4.1.0 — GLANCE MODE, EXACT-CLASS SVGs & MOBIGLAS ON-FOOT
+   ============================================================================ */
+
+/* View-mode visibility toggles */
+body.view-glance #grid,
+body.view-glance #masterCaution,
+body.view-glance #ribbon,
+body.view-glance .tb-persist,
+body.view-glance #addElBtn,
+body.view-glance .add-wrap,
+body.view-glance #modeSel,
+body.view-glance #themeSel,
+body.view-glance #hcBtn,
+body.view-glance #demoBtn,
+body.view-glance #quitBtn,
+body.view-glance #mmBadge,
+body.view-glance #modeBadge {
+  display: none !important;
+}
+body.view-expanded #glanceRoot {
+  display: none !important;
+}
+
+/* Calm Glance Header & No-Scroll Viewport Fit */
+body.view-glance {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+body.view-glance #topbar {
+  flex: none;
+  padding: 12px 22px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(180deg, rgba(10, 16, 18, 0.92), rgba(8, 13, 15, 0.85));
+}
+body.view-glance .brand-mark { display: none; }
+body.view-glance #shipTitle {
+  font-family: var(--font-head);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+body.view-glance #shipSub {
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-top: 2px;
+}
+body.view-glance .tb-right {
+  gap: 10px;
+  align-items: center;
+}
+body.view-glance .status-chip {
+  background: transparent;
+  border: none;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+body.view-glance #aboutBtn {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 5px 12px;
+}
+body.view-glance #aboutBtn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+body.view-glance #main {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 22px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body.view-glance #glanceRoot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Bridge Disconnect Visual State */
+body.bridge-lost #glanceRoot .gl-zones-3,
+body.bridge-lost #glanceRoot .gl-surface-grid,
+body.bridge-lost #glanceRoot .mg-grid,
+body.bridge-lost #grid {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+  transition: opacity 0.25s ease;
+}
+
+/* Glance Shell & Cards */
+.gl-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gl-card {
+  background: linear-gradient(180deg, rgba(16, 26, 27, 0.88), rgba(10, 18, 19, 0.92));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.gl-sec-lbl {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  flex: none;
+}
+
+/* Exception-First Alert Banner */
+.gl-alert {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1.5px solid var(--warn);
+  background: rgba(245, 175, 45, 0.14);
+  color: #fde68a;
+}
+.gl-alert.crit {
+  border-color: var(--crit);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+.gl-alert-main {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+.gl-alert-meta {
+  font-size: 13px;
+  color: rgba(253, 230, 138, 0.82);
+}
+.gl-alert.crit .gl-alert-meta { color: rgba(254, 202, 202, 0.85); }
+
+/* 3-Zone Cockpit Grid (Landscape Default) */
+.gl-zones-3 {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 0.92fr 1.32fr 1.24fr;
+  gap: 14px;
+}
+
+/* Zone 1: Flight */
+.gl-flight-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gl-metric { display: flex; flex-direction: column; gap: 1px; }
+.gl-m-lbl {
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.gl-m-val {
+  font-family: var(--font-head);
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.gl-m-val.sm { font-size: 26px; line-height: 1.15; }
+.gl-m-val.accent { color: var(--accent); }
+.gl-m-val.warn { color: var(--warn); }
+.gl-m-val.crit { color: var(--crit); }
+.gl-m-val.muted { color: var(--muted); }
+.gl-m-u {
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 5px;
+}
+.gl-hdg-row {
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+.gl-hdg {
+  font-family: var(--font-head);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+.gl-sub-chips {
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--accent);
+  margin-top: 2px;
+}
+
+/* Zone 2: Vehicle Condition & Exact-Class SVG Stage */
+.gl-zone-cond { align-items: center; }
+.gl-zone-cond .gl-sec-lbl { align-self: flex-start; }
+.vc-svg-stage {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 62px;
+}
+.vc-svg-stage.seat-only {
+  padding: 12px 20px;
+}
+.vc-svg {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  display: block;
+}
+.vc-svg-stage.seat-only .vc-svg {
+  aspect-ratio: 88 / 104;
+  max-height: 230px;
+}
+.vc-fl {
+  position: absolute;
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.vc-fl b { font-weight: 900; }
+.vc-fl-top { top: 0; left: 50%; transform: translateX(-50%); }
+.vc-fl-bot { bottom: 0; left: 50%; transform: translateX(-50%); }
+.vc-fl-left { left: 2px; top: 50%; transform: translateY(-50%); }
+.vc-fl-right { right: 2px; top: 50%; transform: translateY(-50%); }
+
+.gl-cond-summary {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-head);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  margin-top: 6px;
+}
+.gl-cond-summary b.good { color: var(--text); }
+.gl-cond-summary b.warn { color: var(--warn); }
+.gl-cond-summary b.crit { color: var(--crit); }
+.gl-cond-summary b.muted { color: var(--muted); }
+.gl-cond-note {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.72;
+  margin-top: 3px;
+  text-align: center;
+}
+.gl-dot-sep { color: var(--muted); opacity: 0.55; }
+
+/* Zone 3: Range & Status */
+.gl-zone-range { justify-content: space-between; }
+.gl-bars-wrap { display: flex; flex-direction: column; gap: 13px; }
+.gl-bar-row { display: flex; flex-direction: column; gap: 5px; }
+.gl-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+.gl-bar-lbl { color: var(--muted); }
+.gl-bar-val { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.gl-bar-val.good { color: var(--accent); }
+.gl-bar-val.warn { color: var(--warn); }
+.gl-bar-val.crit { color: var(--crit); }
+.gl-bar-val.muted { color: var(--muted); }
+.gl-bar-track {
+  height: 11px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.gl-bar-fill {
+  height: 100%;
+  border-radius: 6px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+.gl-bar-fill.warn { background: var(--warn); }
+.gl-bar-fill.crit { background: var(--crit); }
+.gl-bar-fill.muted { background: var(--muted); }
+
+.gl-state-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gl-state-hdr { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.gl-state-line { font-size: 15px; font-weight: 600; color: var(--text); }
+.gl-sys-link {
+  align-self: flex-start;
+  margin-top: 8px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  cursor: pointer;
+}
+.gl-sys-link:hover { text-decoration: underline; }
+
+/* Bottom Objective Strip & Footer */
+.gl-obj-card {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 18px;
+  gap: 16px;
+}
+.gl-obj-card .gl-sec-lbl { margin-bottom: 3px; }
+.gl-obj-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+.gl-obj-title.muted { color: var(--muted); font-weight: 500; }
+.gl-obj-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.gl-obj-prog {
+  flex: none;
+  font-family: var(--font-head);
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.gl-footer {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.gl-footer-links { display: flex; align-items: center; gap: 8px; }
+.gl-foot-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.gl-foot-btn:hover { color: var(--accent); }
+.gl-footer-tag { font-family: var(--font-head); font-weight: 700; letter-spacing: 0.08em; }
+
+/* Ground / Seat-Only / Crew Glance */
+.gl-surface-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+}
+.gl-surf-cond { align-items: center; justify-content: center; }
+.gl-surf-cond .gl-sec-lbl { align-self: flex-start; }
+.gl-seat-only-t {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 8px;
+  text-align: center;
+}
+.gl-seat-only-s {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 3px;
+  text-align: center;
+}
+.gl-surf-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.gl-surf-vitals { flex: 1; justify-content: space-between; }
+.gl-vit-foot {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.gl-vit-foot b { color: var(--text); }
+.gl-surf-env { flex: 0.85; justify-content: center; }
+.gl-env-big {
+  font-family: var(--font-head);
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.05;
+}
+.gl-env-big.good { color: var(--accent); }
+.gl-env-big.crit { color: var(--crit); }
+.gl-env-big.muted { color: var(--muted); }
+.gl-env-sub { font-size: 14px; margin-top: 6px; color: var(--muted); }
+.gl-env-sub.warn { color: var(--warn); }
+
+/* ============================================================================
+   ON-FOOT MOBIGLAS REDESIGN (Smoked-Glass Ice-White/Cyan Aesthetic)
+   ============================================================================ */
+.gl-mobiglas {
+  gap: 12px;
+}
+.mg-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 0.88fr 1.62fr;
+  gap: 14px;
+}
+.mg-col-left,
+.mg-col-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.mg-card {
+  background: linear-gradient(180deg, rgba(11, 16, 22, 0.84), rgba(6, 9, 13, 0.90));
+  border: 1px solid rgba(195, 232, 255, 0.24);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-shadow: inset 0 1px 0 rgba(215, 240, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.mg-card-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(195, 232, 255, 0.12);
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #e6f4ff;
+}
+.mg-chip {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(195, 232, 255, 0.25);
+  color: #93c5fd;
+  background: rgba(147, 197, 253, 0.08);
+}
+
+.mg-contracts { flex: 1; }
+.mg-notifs { flex: 1; }
+.mg-law { flex: none; }
+.mg-health { flex: 1.55; }
+.mg-env { flex: none; }
+
+.mg-card-body { display: flex; flex-direction: column; gap: 6px; flex: 1; justify-content: center; }
+.mg-ct-title { font-size: 16px; font-weight: 700; color: #f0f9ff; }
+.mg-ct-obj { font-size: 13px; color: #cbd5e1; line-height: 1.35; }
+.mg-ct-prog { font-family: var(--font-head); font-size: 14px; font-weight: 800; color: #7dd3fc; margin-top: 2px; }
+.mg-ct-empty { font-family: var(--font-head); font-size: 16px; font-weight: 800; letter-spacing: 0.08em; color: #94a3b8; text-align: center; }
+.mg-ct-sub { font-size: 12px; color: #64748b; text-align: center; }
+
+.mg-notif-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(195, 232, 255, 0.08);
+  font-size: 12.5px;
+  color: #dbeafe;
+}
+.mg-notif-bar {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+
+.mg-law-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mg-law-box {
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(195, 232, 255, 0.12);
+  text-align: center;
+}
+.mg-law-box.good { border-color: rgba(52, 211, 153, 0.35); }
+.mg-law-box.crit { border-color: rgba(248, 113, 113, 0.55); background: rgba(239, 68, 68, 0.1); }
+.mg-law-v { font-family: var(--font-head); font-size: 18px; font-weight: 900; letter-spacing: 0.06em; color: #f0f9ff; }
+.mg-law-box.good .mg-law-v { color: #34d399; }
+.mg-law-box.crit .mg-law-v { color: #f87171; }
+.mg-law-k { font-size: 11px; color: #94a3b8; margin-top: 2px; letter-spacing: 0.05em; }
+
+/* Health Panel: Silhouette + 5 Circular Arc Gauges */
+.mg-health-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 14px;
+  align-items: center;
+}
+.mg-anat-wrap {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.mg-anatomy-svg {
+  max-height: 100%;
+  max-width: 100%;
+  height: 230px;
+  width: auto;
+  display: block;
+}
+.mg-anat-note {
+  font-size: 10px;
+  color: #64748b;
+  letter-spacing: 0.04em;
+  margin-top: 4px;
+  text-align: center;
+}
+.mg-gauges-col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.mg-gauge-tile {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(195, 232, 255, 0.12);
+  border-radius: 10px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.mg-arc-svg { width: 58px; height: 58px; display: block; }
+.mg-arc-ic { font-family: var(--font-head); font-size: 14px; font-weight: 800; }
+.mg-gauge-val { font-family: var(--font-head); font-size: 17px; font-weight: 800; color: #f0f9ff; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.mg-gauge-lbl { font-size: 10px; letter-spacing: 0.1em; color: #94a3b8; }
+
+.mg-sust-row {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(195, 232, 255, 0.12);
+}
+
+/* 5-Gauge Environment Strip */
+.mg-env-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.mg-env-item {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(195, 232, 255, 0.11);
+  border-radius: 8px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.mg-env-ic {
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 800;
+  color: #7dd3fc;
+  margin-bottom: 3px;
+}
+.mg-env-v {
+  font-family: var(--font-head);
+  font-size: 17px;
+  font-weight: 800;
+  color: #f0f9ff;
+  font-variant-numeric: tabular-nums;
+}
+.mg-env-v.good { color: #34d399; }
+.mg-env-v.crit { color: #f87171; }
+.mg-env-v.muted { color: #64748b; }
+.mg-env-k { font-size: 10px; letter-spacing: 0.09em; color: #94a3b8; margin-top: 2px; }
+
+/* ============================================================================
+   PORTRAIT (1080x1920) GLANCE & MOBIGLAS — ZERO SCROLL FIT
+   ============================================================================ */
+body.view-glance.portrait #topbar {
+  padding: 20px 28px 14px;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+body.view-glance.portrait .tb-right {
+  width: auto;
+  flex: none;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+body.view-glance.portrait #shipTitle { font-size: 42px; }
+body.view-glance.portrait #shipSub { font-size: 18px; }
+body.view-glance.portrait .status-chip { font-size: 18px; }
+body.view-glance.portrait #aboutBtn { font-size: 15px; padding: 8px 16px; }
+body.view-glance.portrait #main { padding: 18px 28px 18px; }
+body.view-glance.portrait .gl-shell { gap: 18px; }
+body.view-glance.portrait .gl-card { padding: 20px 24px; border-radius: 14px; }
+body.view-glance.portrait .gl-sec-lbl { font-size: 17px; margin-bottom: 14px; }
+body.view-glance.portrait .gl-alert { padding: 16px 22px; }
+body.view-glance.portrait .gl-alert-main { font-size: 28px; }
+body.view-glance.portrait .gl-alert-meta { font-size: 16px; }
+
+/* Portrait Cockpit: stacked cleanly */
+body.view-glance.portrait .gl-zones-3 {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1.35fr auto;
+  gap: 18px;
+}
+body.view-glance.portrait .gl-flight-stack {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 20px;
+}
+body.view-glance.portrait .gl-m-val { font-size: 56px; }
+body.view-glance.portrait .gl-hdg-row { border-top: none; padding-top: 0; }
+
+/* Portrait Surface / Cyclone: exact match to right-hand mockup */
+body.view-glance.portrait .gl-surface-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1.25fr 1fr;
+  gap: 18px;
+}
+body.view-glance.portrait .vc-svg-stage.seat-only .vc-svg {
+  max-height: 410px;
+}
+body.view-glance.portrait .gl-seat-only-t { font-size: 32px; margin-top: 16px; }
+body.view-glance.portrait .gl-seat-only-s { font-size: 20px; margin-top: 6px; }
+body.view-glance.portrait .gl-bar-head { font-size: 20px; }
+body.view-glance.portrait .gl-bar-val { font-size: 24px; }
+body.view-glance.portrait .gl-bar-track { height: 18px; border-radius: 9px; }
+body.view-glance.portrait .gl-vit-foot { font-size: 19px; margin-top: 14px; }
+body.view-glance.portrait .gl-env-big { font-size: 46px; }
+body.view-glance.portrait .gl-env-sub { font-size: 22px; }
+body.view-glance.portrait .gl-obj-title { font-size: 28px; }
+body.view-glance.portrait .gl-obj-sub { font-size: 17px; }
+body.view-glance.portrait .gl-obj-prog { font-size: 34px; }
+body.view-glance.portrait .gl-footer { font-size: 17px; }
+body.view-glance.portrait .gl-foot-btn { font-size: 17px; }
+
+/* Portrait On-Foot mobiGlas: Health hero on top, 5-Gauge Environment middle, Contracts/Notifs/Law bottom */
+body.view-glance.portrait .mg-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto auto;
+  gap: 18px;
+}
+body.view-glance.portrait .mg-col-main { order: 1; gap: 18px; }
+body.view-glance.portrait .mg-col-left {
+  order: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+body.view-glance.portrait .mg-law { grid-column: 1 / -1; }
+body.view-glance.portrait .mg-card { padding: 20px 24px; border-radius: 16px; }
+body.view-glance.portrait .mg-card-head { font-size: 19px; margin-bottom: 14px; padding-bottom: 10px; }
+body.view-glance.portrait .mg-chip { font-size: 13px; padding: 3px 10px; }
+body.view-glance.portrait .mg-health-body { grid-template-columns: 1.05fr 1fr; gap: 20px; }
+body.view-glance.portrait .mg-anatomy-svg { height: 520px; }
+body.view-glance.portrait .mg-anat-note { font-size: 14px; }
+body.view-glance.portrait .mg-gauges-col { grid-template-columns: 1fr 1fr; gap: 14px; }
+body.view-glance.portrait .mg-gauge-tile { padding: 14px 10px; border-radius: 12px; }
+body.view-glance.portrait .mg-arc-svg { width: 86px; height: 86px; }
+body.view-glance.portrait .mg-gauge-val { font-size: 24px; }
+body.view-glance.portrait .mg-gauge-lbl { font-size: 13px; }
+body.view-glance.portrait .mg-env-item { padding: 16px 8px; }
+body.view-glance.portrait .mg-env-ic { font-size: 20px; margin-bottom: 6px; }
+body.view-glance.portrait .mg-env-v { font-size: 24px; }
+body.view-glance.portrait .mg-env-k { font-size: 13px; }
+body.view-glance.portrait .mg-ct-title { font-size: 22px; }
+body.view-glance.portrait .mg-ct-obj { font-size: 17px; }
+body.view-glance.portrait .mg-notif-row { font-size: 16px; padding: 10px 12px; }
+body.view-glance.portrait .mg-law-v { font-size: 26px; }
+body.view-glance.portrait .mg-law-k { font-size: 15px; }
