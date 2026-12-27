@@ -5,7 +5,7 @@
 
 ZG Telemetry Deck is a single, standalone Windows app. It reads Star Citizen's official local Telemetry API (`sc.game.telemetry.v1.GameTelemetryService.TelemetryStream` on `127.0.0.1:2942`) and shows live cockpit-style displays in your browser, on a side monitor, or as a transparent overlay in OBS Studio.
 
-Current version: **v4.0.4**
+Current version: **v4.0.5** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
 
 ## Key Features
 
@@ -25,7 +25,7 @@ Current version: **v4.0.4**
 1. **Download** `ZG_SC_Telemetry.exe` from the [Releases](https://github.com/zyllagaming/SC-Telemetry/releases/latest) page and put it in its own folder, e.g. `C:\ZG_SC_Telemetry\`.
 2. **Enable Star Citizen's local Telemetry API:** in Star Citizen, open *Options → Comms, FOIP, VR & Head Tracking* and enable **Game Telemetry** (generate a passphrase if prompted). ZG Telemetry Deck auto-detects the passphrase from `StarCitizen\<CHANNEL>\USER\Client\*\Profiles\default\attributes.xml` across LIVE / PTU / EPTU / TECH-PREVIEW / HOTFIX installs on any drive (C: through Z:). You can also enter the passphrase manually in Settings, or list extra install folders under `gameRoots` in `config.json`.
 3. **Run** `ZG_SC_Telemetry.exe`. It sits in the Windows system tray and opens a clean chromeless dashboard window.
-   - *Windows SmartScreen note:* Because this free, open-source `.exe` isn't code-signed with a paid certificate, Windows may show "Windows protected your PC" on first launch—click **More info → Run anyway** (or inspect the code and build it from source below).
+   - *Windows SmartScreen note:* This free, open-source `.exe` is not code-signed, so Windows may show "Windows protected your PC" on first launch. Verify the download against the SHA-256 published on the release page, or build it from source (below), before choosing **More info → Run anyway**. Only run copies downloaded from the official Zylla Gaming GitHub releases.
 4. **Open the dashboard:** [http://127.0.0.1:8765](http://127.0.0.1:8765)
 5. **Add the OBS overlay:** in OBS Studio add a **Browser Source** pointing to [http://127.0.0.1:8765/chyron](http://127.0.0.1:8765/chyron), size **1920×1080**.
    - Top-center (recommended): `http://127.0.0.1:8765/chyron?pos=top`
@@ -35,7 +35,7 @@ Current version: **v4.0.4**
 
 **Testing without the game:** open `http://127.0.0.1:8765/?demo=1`, or start the app with `ZG_SC_Telemetry.exe -demo`.
 
-**Tablet / sim-pit viewing on your LAN:** start with `ZG_SC_Telemetry.exe -lan` to bind `0.0.0.0` instead of local-only `127.0.0.1`, then open `http://<this-PC-LAN-IP>:8765` from the other device.
+**Tablet / sim-pit viewing on your LAN (opt-in):** start with `ZG_SC_Telemetry.exe -lan` to bind `0.0.0.0` instead of local-only `127.0.0.1`, then open `http://<this-PC-LAN-IP>:8765` from the other device. Use this only on a trusted LAN: LAN clients can view the dashboard, chyron, live state and event stream (the snapshot includes shard fields even though the chyron never displays them), but raw diagnostics (`/api/raw`), settings, demo controls, passphrase entry, session reset and shutdown are refused for non-local requests. There is no application login, so anyone on that network can view the read-only pages. If `-game` points at a telemetry endpoint on another machine, the passphrase is sent to that host.
 
 Other flags: `-port`, `-open=false`, `-fullscreen`, `-game <host:port>`, `-demo-scene <scene>`.
 
@@ -90,6 +90,18 @@ This writes `dist_win/ZG_SC_Telemetry_v<version>.exe` plus an identical `dist_wi
 
 > Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC.
 
+## Star Citizen telemetry settings
+
+- **Game Telemetry** (required): enables the local Telemetry API and passphrase.
+- **Game Telemetry Debug Info** (optional): required for FPS, frame time, network ping and shard fields. Without it those readouts show `—`.
+- **Game Telemetry Actions** is not needed. ZG Telemetry Deck is read-only and never triggers game actions.
+
+## Accuracy & live testing
+
+v4.0.5 is an accuracy pass based on a source audit against CIG SDK `sc-5.0.4`. Missing or unreported telemetry is shown as `—`, `NOT REPORTED` or `Unknown` instead of `0`, `OFF` or `SAFE`. Seated crew and passengers are shown as `SEATED` rather than on foot, and mining/salvage views follow the operator mode the game reports. Automated tests and demo fixtures do not replace live comparison: if a readout disagrees with your in-game HUD, please report it with a sanitized `/api/raw` capture.
+
+Session aUEC change is the net observed wallet change since the app started (or since Session reset), not profit. Death and incapacitation counters are app-observed session totals.
+
 ## License
 
-Source code: [MIT License](LICENSE), Copyright (c) 2026 Zylla Gaming. Bundled fonts are under the SIL Open Font License (see `web/fonts/FONTS_LICENSE.txt`). Star Citizen developer terms are included in `licenses/`.
+Source code: [MIT License](LICENSE), Copyright (c) 2026 Zylla Gaming. The MIT license applies to Zylla Gaming's own additions only; it does not relicense CIG's telemetry schemas or generated protocol code, which remain under the Star Citizen developer terms. Bundled fonts are under the SIL Open Font License (see `web/fonts/FONTS_LICENSE.txt`). Star Citizen developer terms are included in `licenses/`.

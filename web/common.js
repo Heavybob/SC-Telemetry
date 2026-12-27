@@ -104,3 +104,63 @@ function seatLabel(a) {
   if (/SCItem|_Seat_/i.test(a.seat)) return '';
   return a.seat;
 }
+
+// ---------- v4.0.5 shared context resolver (dashboard + chyron) ----------
+// A missing vehicle frame does not mean the player is on foot. Seated crew,
+// passengers and ground-vehicle drivers (SC 5.0 often sends vehicle:null) are
+// SEATED. Keeps locomotion, seat role, vehicle identity, vehicle telemetry
+// availability and operator mode separate. Mirrors resolveContext in context.go.
+function zgResolveContext(s) {
+  s = s || {};
+  const a = s.actor || null;
+  const v = s.vehicle || null;
+  const hasVehicle = Boolean(v && (v.name || v.className || v.type));
+  const loco = (a && a.locomotion) || '';
+  const seated = Boolean(a && (loco === 'SEATED' || (!loco && a.seat)));
+  const op = (a && a.operatorMode) || '';
+  const sid = seated ? seatIdentityFor(a) : null;
+  const ctx = {
+    locomotion: loco,
+    seated,
+    operatorMode: op,
+    crewRole: (a && a.crewRole) || '',
+    seatRole: seated ? (seatLabel(a) || (a.crewRole ? zgRoleLabel(a.crewRole) : '')) : '',
+    hasVehicleTelemetry: hasVehicle,
+    vehicleName: hasVehicle ? (v.name || v.className || '') : (sid ? sid.fullName : ''),
+    vehicleFromSeat: !hasVehicle && Boolean(sid),
+    seatIdentity: sid,
+    ground: false,
+    mode: 'ON_FOOT'
+  };
+  const g = s.game || {};
+  if (g.state === 'FRONT_END' || g.state === 'LOADING') { ctx.mode = 'STANDBY'; return ctx; }
+  if (s.turret || (a && (a.crewRole === 'GUNNER' || op === 'TURRET'))) { ctx.mode = 'TURRET'; return ctx; }
+  if (loco === 'EVA') { ctx.mode = 'EVA'; return ctx; }
+  if (hasVehicle) {
+    const cls = ((v.className || '') + ' ' + (v.name || '')).toUpperCase();
+    let ground = v.type === 'GROUND' || v.type === 'GRAVLEV' || v.type === 'BOAT';
+    if (!v.type) ground = ZG_GROUND_RE.test(cls) || Boolean(a && ZG_GROUND_RE.test(a.seat || ''));
+    ctx.ground = ground;
+    // Mining / salvage only when the game reports that operator mode; a
+    // mining-capable ship being flown is not necessarily mining.
+    ctx.mode = op === 'MINING' ? 'MINING' : op === 'SALVAGE' ? 'SALVAGE' : (ground ? 'GROUND' : 'SPACESHIP');
+    return ctx;
+  }
+  if (seated) {
+    if (op === 'MINING') { ctx.mode = 'MINING'; ctx.ground = Boolean(sid && sid.isGround); return ctx; }
+    if (op === 'SALVAGE') { ctx.mode = 'SALVAGE'; return ctx; }
+    if ((sid && sid.isGround) || ZG_GROUND_RE.test(a.seat || '')) { ctx.mode = 'GROUND'; ctx.ground = true; return ctx; }
+    ctx.mode = 'SEATED';
+    return ctx;
+  }
+  ctx.mode = 'ON_FOOT';
+  return ctx;
+}
+
+// Quantum travel progress: only from an observed starting distance. Returns
+// null when progress cannot be known (render an indeterminate bar).
+function zgQuantumProgress(peakKm, remainKm) {
+  if (peakKm == null || remainKm == null || isNaN(peakKm) || isNaN(remainKm) || peakKm <= 0) return null;
+  if (remainKm >= peakKm) return 0;
+  return Math.max(0, Math.min(100, Math.round((1 - remainKm / peakKm) * 100)));
+}

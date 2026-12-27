@@ -24,7 +24,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const version = "4.0.4"
+const version = "4.0.5"
 
 // ---------- config ----------
 
@@ -258,9 +258,9 @@ type Snapshot struct {
 	Seq       uint64 `json:"seq"`
 	UpdatedMs int64  `json:"updatedMs"`
 
-	Game    *GameOut    `json:"game"`
-	Actor   *ActorOut   `json:"actor"`
-	Vehicle *VehicleOut `json:"vehicle"`
+	Game          *GameOut          `json:"game"`
+	Actor         *ActorOut         `json:"actor"`
+	Vehicle       *VehicleOut       `json:"vehicle"`
 	Weapons       *WeaponsOut       `json:"weapons,omitempty"`
 	Turret        *TurretOut        `json:"turret,omitempty"`
 	ForceFeedback *ForceFeedbackOut `json:"forceFeedback,omitempty"`
@@ -271,6 +271,10 @@ type Snapshot struct {
 	InVehicle    bool   `json:"inVehicle"`
 	ShowChyron   bool   `json:"showChyron"`
 	ResolvedMode string `json:"resolvedMode,omitempty"`
+
+	// v4.0.5 shared context (see resolveContext): kept separate so a seated
+	// actor is never mistaken for on-foot just because vehicle data is absent.
+	Context *ContextOut `json:"context,omitempty"`
 }
 
 type GameOut struct {
@@ -300,16 +304,16 @@ type Vitals struct {
 	Thirst       *Gauge   `json:"thirst"`
 	TempC        *float64 `json:"tempC"`
 	TempMaxC     *float64 `json:"tempMaxC,omitempty"`
-	HeartRate    float64  `json:"heartRate"`
-	Gravity      float64  `json:"gravity"`
-	Pressure     float64  `json:"pressure"`
+	HeartRate    *float64 `json:"heartRate"`
+	Gravity      *float64 `json:"gravity"`
+	Pressure     *float64 `json:"pressure"`
 	Intoxication int32    `json:"intoxication"` // 0=sober, 1=mild, 2=intoxicated, 3=overdosed
 }
 
 type EnvironmentOut struct {
-	ExtTempC   float64 `json:"extTempC"`
-	Radiation  float64 `json:"radiation"`
-	Breathable bool    `json:"breathable"`
+	ExtTempC   *float64 `json:"extTempC"`
+	Radiation  *float64 `json:"radiation"`
+	Breathable *bool    `json:"breathable"` // nil = not reported
 }
 
 type Contract struct {
@@ -331,7 +335,7 @@ type ActorOut struct {
 	UecBalance   int64           `json:"uecBalance"`
 	Location     []string        `json:"location"`
 	Jurisdiction string          `json:"jurisdiction"`
-	Armistice    bool            `json:"armistice"`
+	Armistice    *bool           `json:"armistice"` // nil = location/armistice not reported
 	CrimeStat    uint32          `json:"crimeStat"`
 	Vitals       *Vitals         `json:"vitals"`
 	Environment  *EnvironmentOut `json:"environment,omitempty"`
@@ -398,11 +402,11 @@ type VehicleOut struct {
 	BoostOutput    *float64        `json:"boostOutput,omitempty"`
 	BoostReserve   *float64        `json:"boostReserve"`
 	BoostCritical  bool            `json:"boostCritical"`
-	Landed         bool            `json:"landed"`
+	Landed         *bool           `json:"landed"` // nil = flight state not reported
 	Gear           string          `json:"gear"`
 	VTOL           string          `json:"vtol,omitempty"`
 	Transformation string          `json:"transformation,omitempty"`
-	Lights         bool            `json:"lights"`
+	Lights         *bool           `json:"lights"` // nil = not reported
 	Doors          *DoorsOut       `json:"doors,omitempty"`
 	Coupled        *bool           `json:"coupled"`
 	IFCS           *IFCSOut        `json:"ifcs,omitempty"`
@@ -469,7 +473,7 @@ func pf64(v *float32) *float64 {
 	x := float64(*v)
 	return &x
 }
-func p(v float64) *float64 { return &v }
+func p(v float64) *float64  { return &v }
 func pu32(v uint32) *uint32 { return &v }
 func pi64(v int64) *int64   { return &v }
 func pb_(v bool) *bool      { return &v }
@@ -504,7 +508,7 @@ func annState(s pb.VehicleAnnunciator_AnnunciatorState) string {
 	case pb.VehicleAnnunciator_ANNUNCIATOR_STATE_MAJOR_ON:
 		return "major"
 	}
-	return "off"
+	return "unknown" // UNSPECIFIED: not reported, not "off"
 }
 
 func gauge(g *pb.Gauge) *Gauge {
@@ -515,7 +519,7 @@ func gauge(g *pb.Gauge) *Gauge {
 }
 
 // normalize converts a raw SC 5.0 telemetry frame to the browser snapshot without dropping fields.
-func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails, eventRing *[]EventOut) *Snapshot {
+func normalize(f *pb.TelemetryStreamResponse, cc *contractCache, eventRing *[]EventOut, duplicate bool) *Snapshot {
 	nowMs := time.Now().UnixMilli()
 	s := &Snapshot{
 		Version:   version,
@@ -581,7 +585,7 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 					ao.Jurisdiction = j.GetId()
 				}
 			}
-			ao.Armistice = l.GetArmisticeZone()
+			ao.Armistice = pb_(l.GetArmisticeZone())
 		}
 		if v := a.GetVitals(); v != nil {
 			vt := &Vitals{
@@ -589,9 +593,9 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 				Oxygen:       gauge(v.GetOxygen()),
 				Hunger:       gauge(v.GetHunger()),
 				Thirst:       gauge(v.GetThirst()),
-				HeartRate:    f64(v.GetHeartRate()),
-				Gravity:      f64(v.GetGravity()),
-				Pressure:     f64(v.GetPressure()),
+				HeartRate:    cleanPF(f64(v.GetHeartRate())),
+				Gravity:      cleanPF(f64(v.GetGravity())),
+				Pressure:     cleanPF(f64(v.GetPressure())),
 				Intoxication: v.GetIntoxicationLevel(),
 			}
 			if t := v.GetBodyTemperature(); t != nil {
@@ -602,16 +606,29 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 		}
 		if env := a.GetEnvironment(); env != nil {
 			ao.Environment = &EnvironmentOut{
-				ExtTempC:   f64(env.GetExternalTemperature()),
-				Radiation:  f64(env.GetAmbientRadiationRate()),
-				Breathable: env.GetBreathableAtmosphere(),
+				ExtTempC:   cleanPF(f64(env.GetExternalTemperature())),
+				Radiation:  cleanPF(f64(env.GetAmbientRadiationRate())),
+				Breathable: pb_(env.GetBreathableAtmosphere()),
 			}
 		}
+		if cc == nil {
+			cc = &contractCache{}
+		}
 		if c := st.GetTrackedContract(); c != nil {
+			// ActorContract.details is sent once per revision; otherwise keep the
+			// last details for the SAME revision. A new revision without details
+			// means the previous contract text is stale: show it as pending.
+			rev := c.GetRevision()
 			if d := c.GetDetails(); d != nil {
-				*contractCache = d
+				cc.details = d
+				cc.revision = rev
+				cc.have = true
+			} else if cc.have && cc.revision != rev {
+				cc.details = nil
+				cc.revision = rev
+				cc.pending = true
 			}
-			if d := *contractCache; d != nil {
+			if d := cc.details; d != nil {
 				co := &Contract{
 					ID:        d.GetContractId(),
 					Title:     d.GetTitle(),
@@ -624,11 +641,16 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 					co.EndsAtMs = pi64(d.GetEndsAtUnixMs())
 				}
 				ao.Contract = co
+			} else if cc.pending {
+				ao.Contract = &Contract{Title: "Tracked contract", Objective: "Contract details pending from game…"}
 			}
 		} else {
-			*contractCache = nil
+			cc.reset()
 		}
 		s.Actor = ao
+	} else if cc != nil {
+		// Actor-less frame: no local player, so no tracked contract carries over.
+		cc.reset()
 	}
 	if vf := f.GetVehicle(); vf != nil && vf.GetState() != nil {
 		v := vf.GetState()
@@ -637,7 +659,7 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 			ClassName:    v.GetClassName(),
 			Manufacturer: v.GetManufacturer(),
 			Type:         short(v.GetType().String(), "VEHICLE_TYPE_"),
-			Lights:       v.GetLightsEnabled(),
+			Lights:       pb_(v.GetLightsEnabled()),
 			Hull:         pf64(v.Health),
 		}
 		if vo.Name == "" {
@@ -681,7 +703,7 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 				}
 			}
 			if fs := fl.GetState(); fs != nil {
-				vo.Landed = fs.GetIsLanded()
+				vo.Landed = pb_(fs.GetIsLanded())
 				if fs.Gear != nil {
 					vo.Gear = short(fs.GetGear().String(), "VEHICLE_COMPONENT_DEPLOYMENT_STATE_")
 				}
@@ -795,7 +817,9 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 			StickShaker: f64(ffb.GetStickShaker()),
 		}
 	}
-	if ev := f.GetEvents(); ev != nil && eventRing != nil {
+	// A repeated FrameHeader sequence is the same frame sent again: do not
+	// append its discrete events to the ring a second time.
+	if ev := f.GetEvents(); ev != nil && eventRing != nil && !duplicate {
 		for _, e := range ev.GetEvents() {
 			et := short(e.GetType().String(), "GAME_EVENT_TYPE_")
 			if et != "" {
@@ -811,72 +835,4 @@ func normalize(f *pb.TelemetryStreamResponse, contractCache **pb.ContractDetails
 	}
 	derive(s)
 	return s
-}
-
-var groundVehicleHints = []string{
-	"URSA", "NURSA", "LYNX", "CYCLONE", "NOVA", "STORM", "ROC", "PULSE",
-	"MULE", "STV", "PTV", "SPARTAN", "CENTURION", "BALLISTA", "RANGER",
-	"NOX", "DRAGONFLY", "HOVERQUAD", "ROVER", "BUGGY", "TANK", "MTC", "CSV",
-	"TMBL", "GRIN", "X1_", "_X1", "G12", "ATLAS", "GROUND", "BIKE",
-}
-
-func matchesGroundHint(s string) bool {
-	u := strings.ToUpper(s)
-	if u == "" {
-		return false
-	}
-	for _, h := range groundVehicleHints {
-		if strings.Contains(u, h) {
-			return true
-		}
-	}
-	return false
-}
-
-func derive(s *Snapshot) {
-	if s.Vehicle != nil {
-		// Resilient ground-vehicle classification (e.g. Ursa Rover if CIG omits or mislabels VehicleType)
-		if (s.Vehicle.Type == "" || s.Vehicle.Type == "SPACESHIP") &&
-			(matchesGroundHint(s.Vehicle.ClassName) || matchesGroundHint(s.Vehicle.Name) ||
-				(s.Actor != nil && matchesGroundHint(s.Actor.Seat))) {
-			s.Vehicle.Type = "GROUND"
-		}
-	}
-	s.InVehicle = s.Vehicle != nil
-	inGame := s.Game == nil || s.Game.State == "IN_GAME" || s.Game.State == ""
-	menu := s.Game != nil && s.Game.MenuOpen
-	// v3: OBS chyron works across all active gameplay modes (Ship, Ground, Mining, Salvage, On-Foot, EVA)
-	s.ShowChyron = inGame && !menu && (s.InVehicle || s.Actor != nil)
-
-	// Server-side resolved mode hint (also shown in /api/raw diagnostics)
-	a := s.Actor
-	v := s.Vehicle
-	switch {
-	case s.Game != nil && (s.Game.State == "FRONT_END" || s.Game.State == "LOADING"):
-		s.ResolvedMode = "STANDBY"
-		s.ShowChyron = false
-	case s.Turret != nil || (a != nil && (a.CrewRole == "GUNNER" || a.OperatorMode == "TURRET")):
-		s.ResolvedMode = "TURRET"
-	case a != nil && a.Locomotion == "EVA":
-		s.ResolvedMode = "ON_FOOT"
-	case v != nil:
-		op := ""
-		if a != nil {
-			op = a.OperatorMode
-		}
-		cls := strings.ToUpper(v.ClassName + " " + v.Name)
-		if op == "MINING" || (op == "" && (strings.Contains(cls, "PROSPECTOR") || strings.Contains(cls, "MOLE") || strings.Contains(cls, "ROC") || strings.Contains(cls, "GOLEM"))) {
-			s.ResolvedMode = "MINING"
-		} else if op == "SALVAGE" || (op == "" && (strings.Contains(cls, "VULTURE") || strings.Contains(cls, "RECLAIMER") || strings.Contains(cls, "FORTUNE"))) {
-			s.ResolvedMode = "SALVAGE"
-		} else if v.Type == "GROUND" || v.Type == "GRAVLEV" || v.Type == "BOAT" || matchesGroundHint(cls) {
-			s.ResolvedMode = "GROUND"
-		} else {
-			s.ResolvedMode = "SPACESHIP"
-		}
-	case a != nil && a.Locomotion == "SEATED" && matchesGroundHint(a.Seat):
-		s.ResolvedMode = "GROUND"
-	default:
-		s.ResolvedMode = "ON_FOOT"
-	}
 }

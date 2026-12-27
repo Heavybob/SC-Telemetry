@@ -15,6 +15,24 @@ import (
 	"time"
 )
 
+// lanGuard keeps the optional -lan view read-only and keeps diagnostics and
+// settings on this PC: requests that do not come from loopback may only read
+// the dashboard, chyron, static assets, /events and /api/state.
+func lanGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackAddr(r.RemoteAddr) {
+			p := r.URL.Path
+			localOnly := p == "/api/raw" || p == "/api/shutdown" || p == "/api/passphrase" ||
+				p == "/api/config" || p == "/api/demo" || p == "/api/session/reset" || r.Method != http.MethodGet && r.Method != http.MethodHead
+			if localOnly {
+				http.Error(w, "localhost only", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func isLoopbackAddr(remoteAddr string) bool {
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
@@ -63,6 +81,10 @@ func main() {
 	sub, _ := fs.Sub(webFS, "web")
 	static := http.FileServer(http.FS(sub))
 	mux := http.NewServeMux()
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/x-icon")
+		http.ServeFileFS(w, r, webFS, "web/img/favicon.ico")
+	})
 	serve := func(name string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			b, err := fs.ReadFile(sub, name)
@@ -278,7 +300,7 @@ func main() {
 		log.Fatalf("cannot listen on %s: %v", listen, err)
 	}
 
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: lanGuard(mux), ReadHeaderTimeout: 5 * time.Second}
 	var shutdownOnce sync.Once
 	shutdownApp := func() {
 		shutdownOnce.Do(func() {

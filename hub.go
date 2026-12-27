@@ -22,18 +22,18 @@ import (
 // ---------- hub: holds latest snapshots and pushes them to SSE clients ----------
 
 type Hub struct {
-	mu           sync.Mutex
-	cfg          Config
-	live         *Snapshot
-	liveAt       time.Time
-	status       string
-	message      string
-	passFrom     string
-	demo         bool
-	demoScene    string
-	demoSnap     *Snapshot
-	lastRaw      []byte
-	subs         map[chan []byte]bool
+	mu        sync.Mutex
+	cfg       Config
+	live      *Snapshot
+	liveAt    time.Time
+	status    string
+	message   string
+	passFrom  string
+	demo      bool
+	demoScene string
+	demoSnap  *Snapshot
+	lastRaw   []byte
+	subs      map[chan []byte]bool
 
 	// Session tracking (live)
 	sessionStartUec *int64
@@ -118,8 +118,17 @@ func (h *Hub) current() *Snapshot {
 	return s
 }
 
+func marshalSnapshot(s *Snapshot) []byte {
+	b, err := json.Marshal(s)
+	if err != nil {
+		log.Printf("snapshot JSON encoding failed: %v", err)
+		b, _ = json.Marshal(&Snapshot{Version: version, Source: "live", Status: "offline", Message: "Telemetry snapshot could not be encoded."})
+	}
+	return b
+}
+
 func (h *Hub) broadcast() {
-	b, _ := json.Marshal(h.current())
+	b := marshalSnapshot(h.current())
 	for ch := range h.subs {
 		select {
 		case ch <- b:
@@ -133,7 +142,8 @@ func (h *Hub) setLive(s *Snapshot, raw []byte, newDeaths, newIncaps uint32) {
 	h.live, h.liveAt, h.status, h.message, h.lastRaw = s, time.Now(), "live", "", raw
 	if s.Actor != nil {
 		bal := s.Actor.UecBalance
-		if h.sessionStartUec == nil && bal > 0 {
+		// A valid opening balance of 0 aUEC is a real baseline.
+		if h.sessionStartUec == nil {
 			v := bal
 			h.sessionStartUec = &v
 		}
@@ -171,7 +181,7 @@ func (h *Hub) setSessionPrefs(p SessionPrefs) Config {
 
 func (h *Hub) resetSession() {
 	h.mu.Lock()
-	if h.live != nil && h.live.Actor != nil && h.live.Actor.UecBalance > 0 {
+	if h.live != nil && h.live.Actor != nil {
 		v := h.live.Actor.UecBalance
 		h.sessionStartUec = &v
 		v2 := v
@@ -231,7 +241,7 @@ func (h *Hub) subscribe() (chan []byte, []byte) {
 	defer h.mu.Unlock()
 	ch := make(chan []byte, 4)
 	h.subs[ch] = true
-	b, _ := json.Marshal(h.current())
+	b := marshalSnapshot(h.current())
 	return ch, b
 }
 
@@ -275,8 +285,10 @@ func (b bearer) RequireTransportSecurity() bool { return false }
 
 func runLive(ctx context.Context, h *Hub, ps *passSource, addr string) {
 	backoff := time.Second
-	var contract *pb.ContractDetails
+	var contract contractCache
 	var events []EventOut
+	var dedupe seqDeduper
+	go h.watchStale(ctx)
 	for ctx.Err() == nil {
 		_, from := ps.get()
 		conn, err := grpc.NewClient(addr,
@@ -298,8 +310,14 @@ func runLive(ctx context.Context, h *Hub, ps *passSource, addr string) {
 					break
 				}
 				backoff = time.Second
+				dup, restarted := dedupe.observe(frame.GetHeader().GetSequence(), frame.GetGame().GetState() == pb.GameState_GAME_STATE_FRONT_END)
+				if restarted {
+					// New game process / session boundary: transient caches must not carry over.
+					contract.reset()
+					events = nil
+				}
 				var deaths, incaps uint32
-				if ev := frame.GetEvents(); ev != nil {
+				if ev := frame.GetEvents(); ev != nil && !dup {
 					for _, e := range ev.GetEvents() {
 						switch e.GetType() {
 						case pb.GameEvent_GAME_EVENT_TYPE_ACTOR_DEAD:
@@ -310,10 +328,15 @@ func runLive(ctx context.Context, h *Hub, ps *passSource, addr string) {
 					}
 				}
 				rawB, _ := protojson.MarshalOptions{EmitUnpopulated: false}.Marshal(frame)
-				h.setLive(normalize(frame, &contract, &events), rawB, deaths, incaps)
+				h.setLive(normalize(frame, &contract, &events, dup), rawB, deaths, incaps)
 			}
 			log.Printf("telemetry stream ended: %s", status.Code(err))
 		}
+		// Stream boundary (disconnect / reconnect): drop transient frame caches.
+		// The sequence deduper is kept so a frame re-sent right after a reconnect
+		// is still recognized as a repeat; a restarted game is detected separately.
+		contract.reset()
+		events = nil
 		cancel()
 		conn.Close()
 		pass, from := ps.get()
@@ -350,4 +373,55 @@ func classify(err error, havePass bool) (string, string) {
 		return "offline", "Waiting for Star Citizen on 127.0.0.1:2942 — launch the game with Game Telemetry enabled to connect automatically."
 	}
 	return "offline", "Telemetry error: " + s.Message()
+}
+
+// seqDeduper recognizes repeated FrameHeader sequence values. CIG documents that
+// the sequence increases by 1 per built frame, never resets while the game runs,
+// and a repeated value means the same frame was sent again.
+type seqDeduper struct {
+	seen    bool
+	last    uint64
+	inFront bool
+}
+
+// observe returns (duplicate, restarted).
+func (d *seqDeduper) observe(seq uint64, frontEnd bool) (bool, bool) {
+	dup, restarted := false, false
+	if d.seen {
+		if seq == d.last {
+			dup = true
+		} else if seq < d.last {
+			restarted = true // sequence went backwards: the game restarted
+		}
+	}
+	if frontEnd && !d.inFront && d.seen {
+		restarted = true // returned to the main menu: session boundary
+	}
+	d.inFront = frontEnd
+	d.seen = true
+	d.last = seq
+	return dup, restarted
+}
+
+// watchStale pushes a STALE status to already-open SSE clients when the game
+// stops delivering frames (Recv stalls) instead of leaving the last good data.
+func (h *Hub) watchStale(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			h.mu.Lock()
+			if h.status == "live" && h.live != nil && time.Since(h.liveAt) >= 3*time.Second {
+				h.status = "stale"
+				h.message = "Telemetry is stale: no new frame from Star Citizen for over 3 seconds."
+				if !h.demo {
+					h.broadcast()
+				}
+			}
+			h.mu.Unlock()
+		}
+	}
 }

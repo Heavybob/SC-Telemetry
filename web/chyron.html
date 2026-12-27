@@ -154,10 +154,13 @@ html,body{
   font-variant-numeric:tabular-nums;margin-top:1px;
 }
 .qt-stat .v.accent{color:var(--accent)}
+  .demo-badge{position:fixed;left:50%;transform:translateX(-50%);top:118px;z-index:50;padding:6px 18px;border-radius:6px;background:rgba(255,176,32,.94);color:#1a1000;font:800 22px/1 var(--font-head, sans-serif);letter-spacing:.22em;border:2px solid #fff3d0;box-shadow:0 0 18px rgba(255,176,32,.65)}
+  .stage.pos-bottom .demo-badge{top:auto;bottom:118px}
 </style>
 </head>
 <body>
 <div id="stage" class="stage pos-top">
+  <div id="demoBadge" class="demo-badge" hidden>DEMO · SIMULATED DATA</div>
   <div id="bar" class="hidden">
     <div class="logo"><img src="/img/zg_logo.png" alt="ZG"></div>
 
@@ -268,24 +271,20 @@ html,body{
 
   const GROUND_RE = ZG_GROUND_RE;
   function resolveMode(s) {
-    const a = s.actor;
-    const v = s.vehicle;
-    if (s.turret || (a && (a.crewRole === 'GUNNER' || a.operatorMode === 'TURRET'))) return 'TURRET';
-    if (a && a.locomotion === 'EVA') return 'EVA';
-    if (v && (v.name || v.className || v.type)) {
-      const op = (a && a.operatorMode) || '';
-      const cls = ((v.className || '') + ' ' + (v.name || '')).toUpperCase();
-      if (op === 'MINING' || (!op && /(PROSPECTOR|MOLE|ROC|GOLEM)/.test(cls))) return 'MINING';
-      if (op === 'SALVAGE' || (!op && /(VULTURE|RECLAIMER|FORTUNE)/.test(cls))) return 'SALVAGE';
-      if (v.type === 'GROUND' || v.type === 'GRAVLEV' || v.type === 'BOAT' || GROUND_RE.test(cls)) return 'GROUND';
-      return 'PILOT';
-    }
-    if (a && a.locomotion === 'SEATED' && (GROUND_RE.test(a.seat || '') || ((seatIdentityFor(a) || {}).isGround))) return 'GROUND';
-    return 'SUIT';
+    const m = zgResolveContext(s).mode;
+    if (m === 'SPACESHIP') return 'PILOT';
+    if (m === 'ON_FOOT' || m === 'STANDBY') return 'SUIT';
+    return m; // EVA, TURRET, MINING, SALVAGE, GROUND, SEATED
+  }
+
+  function setDemoBadge(on) {
+    const b = $('demoBadge');
+    if (b) b.hidden = !on;
   }
 
   function render(s) {
     const bar = $('bar');
+    setDemoBadge(s.source === 'demo' || Boolean(scene));
     const live = s.source === 'demo' || s.status === 'live';
     const inMenu = s.game && (s.game.state === 'FRONT_END' || s.game.state === 'LOADING');
     const visible = live && !inMenu && (!autohide || s.showChyron);
@@ -309,14 +308,13 @@ html,body{
     bar.classList.toggle('qt-mode', inQT);
     if (inQT) {
       if (q.remainKm != null && q.remainKm > qtPeakKm) qtPeakKm = q.remainKm;
-      const prog = (qtPeakKm > 0 && q.remainKm != null && qtPeakKm > q.remainKm)
-        ? Math.max(12, Math.min(99, Math.round((1 - q.remainKm / qtPeakKm) * 100)))
-        : (q.eta != null ? Math.max(20, Math.min(92, Math.round(100 - (q.eta / 65) * 100))) : 64);
+      const prog = zgQuantumProgress(qtPeakKm, q.remainKm);
       $('qDest').textContent = q.dest || 'QUANTUM DESTINATION';
       $('qEta').textContent = etaFmt(q.eta);
       $('qDist').textContent = distKmFmt(q.remainKm);
       $('qFuel').textContent = pct(v.qtFuel);
-      $('qBar').style.width = prog + '%';
+      $('qBar').style.width = (prog == null ? 100 : prog) + '%';
+      $('qBar').style.opacity = prog == null ? '0.35' : '';
       return;
     }
     qtPeakKm = 0;
@@ -341,9 +339,21 @@ html,body{
       $('b2L').textContent = 'HULL';
       $('b2V').textContent = pct(v.hull);
       setBar($('b2F'), v.hull);
-    } else {
+    } else if (mode !== 'SUIT' && mode !== 'EVA') {
       // v4.0.4: seat-only ground vehicle (vehicle:null) -> show parsed vehicle name + driver vitals
-      $('shipName').textContent = (sid && mode !== 'SUIT' && mode !== 'EVA') ? sid.fullName : 'Exo-Suit Telemetry';
+      // v4.0.5: seated crew/passenger without vehicle telemetry is SEATED, not exo-suit.
+      $('shipName').textContent = sid ? sid.fullName : 'Seated · Vehicle Not Reported';
+      const vit = (a && a.vitals) || {};
+      const hp = gPct(vit.health);
+      const o2 = gPct(vit.oxygen);
+      $('b1L').textContent = 'HP';
+      $('b1V').textContent = pct(hp);
+      setBar($('b1F'), hp);
+      $('b2L').textContent = 'O₂';
+      $('b2V').textContent = pct(o2);
+      setBar($('b2F'), o2);
+    } else {
+      $('shipName').textContent = 'Exo-Suit Telemetry';
       const vit = (a && a.vitals) || {};
       const hp = gPct(vit.health);
       const o2 = gPct(vit.oxygen);
@@ -393,11 +403,11 @@ html,body{
     }
 
     const L = dedupLoc((a && a.location) || []);
-    $('locMain').textContent = L.length ? L[L.length - 1] : 'Deep Space';
+    $('locMain').textContent = L.length ? L[L.length - 1] : 'Unknown location';
     // Breadcrumb = parent segments + jurisdiction, with consecutive duplicates collapsed
     // (e.g. "Stanton › microTech" + jurisdiction "microTech" -> "Stanton › microTech").
     const crumbs = dedupLoc((L.length > 1 ? L.slice(0, -1) : []).concat([(a && a.jurisdiction) || '']));
-    $('locSub').textContent = [crumbs.join(' › '), (a && a.armistice) ? 'Armistice' : ''].filter(Boolean).join(' · ') || 'Unmonitored';
+    $('locSub').textContent = [crumbs.join(' › '), (a && a.armistice === true) ? 'Armistice zone' : ''].filter(Boolean).join(' · ') || '—';
     const cs = (a && a.crimeStat) || 0;
     $('csTag').style.display = cs > 0 ? 'inline-block' : 'none';
     if (cs > 0) $('csTag').textContent = 'CRIMESTAT ' + cs;

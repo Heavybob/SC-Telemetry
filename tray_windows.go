@@ -63,6 +63,7 @@ const (
 	tpmRightButton   = 0x0002
 	tpmBottomAlign   = 0x0020
 	idiApplication   = 32512
+	zgIconResourceID = 1
 	cmdOpenDash      = 1001
 	cmdOpenChyron    = 1002
 	cmdToggleAutoSC  = 1003
@@ -245,7 +246,12 @@ func runTray(hub *Hub, cfg Config, localURL string, onQuit func()) {
 
 	hInst, _, _ := procGetModuleHandle.Call(0)
 	className, _ := syscall.UTF16PtrFromString("ZGTelemetryTrayClass")
-	hIcon, _, _ := procLoadIcon.Call(0, uintptr(idiApplication))
+	// v4.0.5: use the embedded Zylla Gaming icon (RT_GROUP_ICON id 1 from
+	// resource_windows_amd64.syso); fall back to the default app icon only if it fails.
+	hIcon, _, _ := procLoadIcon.Call(hInst, uintptr(zgIconResourceID))
+	if hIcon == 0 {
+		hIcon, _, _ = procLoadIcon.Call(0, uintptr(idiApplication))
+	}
 
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),

@@ -1134,3 +1134,7 @@ body.portrait .tb-persist{flex-wrap:wrap}
 .ann.na{opacity:.32;border-style:dashed;border-color:var(--border);color:var(--muted);background:transparent;text-decoration:line-through}
 .pwr.na{opacity:.45;border-style:dashed;color:var(--muted)}
 .pwr .pna{font-size:10px;letter-spacing:.1em;color:var(--muted);flex:none}
+
+/* v4.0.5: annunciator state not reported */
+.ann.nr{opacity:.38;border-style:dotted;color:var(--muted)}
+.ann.nr::after{content:'';}

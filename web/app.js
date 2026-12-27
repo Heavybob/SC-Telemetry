@@ -164,31 +164,25 @@
   const GROUND_RE = ZG_GROUND_RE;
   function resolveMode(s) {
     if (modeOverride !== 'auto') return modeOverride;
-    const a = s.actor;
-    const v = s.vehicle;
-    if (s.turret || (a && (a.crewRole === 'GUNNER' || a.operatorMode === 'TURRET'))) return 'TURRET';
-    if (a && a.locomotion === 'EVA') return 'ON_FOOT';
-    if (v && (v.name || v.className || v.type)) {
-      const op = (a && a.operatorMode) || '';
-      const cls = ((v.className || '') + ' ' + (v.name || '')).toUpperCase();
-      if (op === 'MINING' || (!op && /(PROSPECTOR|MOLE|ROC|GOLEM)/.test(cls))) return 'MINING';
-      if (op === 'SALVAGE' || (!op && /(VULTURE|RECLAIMER|FORTUNE)/.test(cls))) return 'SALVAGE';
-      if (v.type === 'GROUND' || v.type === 'GRAVLEV' || v.type === 'BOAT' || GROUND_RE.test(cls) || (a && GROUND_RE.test(a.seat || ''))) return 'GROUND';
-      return 'SPACESHIP';
-    }
-    if (a && a.locomotion === 'SEATED' && (GROUND_RE.test(a.seat || '') || ((seatIdentityFor(a) || {}).isGround))) return 'GROUND';
-    return 'ON_FOOT';
+    const m = zgResolveContext(s).mode;
+    if (m === 'EVA' || m === 'STANDBY') return 'ON_FOOT';
+    return m;
   }
 
-  // Atmospheric flight detector with clean hysteresis
+  // Atmospheric flight detector with clean hysteresis, driven ONLY by the
+  // reported atmospheric density (kg/m³). Altitude is not atmospheric density:
+  // there is no universal atmosphere ceiling, so altitude is never used here.
+  let atmoKey = null;
   function isAtmospheric(v) {
-    if (!v) { inAtmoState = false; return false; }
-    const dens = v.atmoDensity != null ? v.atmoDensity : 0;
-    const alt = v.altitude;
+    if (!v) { inAtmoState = false; atmoKey = null; return false; }
+    const key = (v.className || '') + '|' + (v.name || '');
+    if (key !== atmoKey) { inAtmoState = false; atmoKey = key; } // reset regime on context change
+    const dens = v.atmoDensity;
+    if (dens == null || isNaN(dens)) return inAtmoState; // density not reported: hold, never guess from altitude
     if (!inAtmoState) {
-      if (dens > 0.002 || (alt != null && alt < 82000)) inAtmoState = true;
-    } else {
-      if (dens <= 0.0005 && (alt == null || alt > 88000)) inAtmoState = false;
+      if (dens > 0.002) inAtmoState = true;
+    } else if (dens <= 0.0005) {
+      inAtmoState = false;
     }
     return inAtmoState;
   }
@@ -222,6 +216,21 @@
       + '<div class="bar-top"><span>' + esc(label) + '</span><b class="' + cls + '">' + hcSym(cls) + esc(rightTxt ?? pct(ratio)) + '</b></div>'
       + '<div class="bar-track"><div class="bar-fill ' + cls + '" style="width:' + w + '%"></div></div>'
       + '</div>';
+  };
+
+  // Regime label from reported density / altitude only (never a fixed ceiling).
+  function flightRegime(v) {
+    if (!v) return '—';
+    if (v.atmoDensity != null && !isNaN(v.atmoDensity)) return v.atmoDensity > 0.002 ? 'ATMOSPHERIC' : (v.altitude != null ? 'NEAR BODY · LOW DENSITY' : 'LOW DENSITY / VACUUM');
+    if (v.altitude != null) return 'NEAR BODY';
+    return '—';
+  }
+
+  // Deployment state: keep all four reported states; absent = not reported.
+  const deployLabel = (name, st) => {
+    if (!st) return name + ' —';
+    const m = { DEPLOYED: 'DN', RETRACTED: 'UP', DEPLOYING: 'DEPLOYING', RETRACTING: 'RETRACTING' };
+    return name + ' ' + (m[st] || st);
   };
 
   // Compass Heading Tape — continuously scrolling scale; the fixed center caret/bug
@@ -265,16 +274,16 @@
     const ffb = s.forceFeedback || {};
     const ifcs = v.ifcs || {};
 
-    const spd = v.speed != null ? v.speed : 0;
-    const alt = v.altitude != null ? v.altitude : 0;
+    const spd = (v.speed != null && !isNaN(v.speed)) ? v.speed : null;
+    const alt = (v.altitude != null && !isNaN(v.altitude)) ? v.altitude : null;
     const agl = v.radarAlt;
-    const vsi = v.vsi != null ? v.vsi : 0;
+    const vsi = (v.vsi != null && !isNaN(v.vsi)) ? v.vsi : null;
     const sp = spdFmt(v.speed);
 
     // Airspeed vertical tape ticks (5 steps around current speed)
     const spdStep = spd > 400 ? 100 : (spd > 120 ? 50 : 20);
     const spdBase = Math.round(spd / spdStep) * spdStep;
-    const spdTicks = [2, 1, 0, -1, -2].map(i => {
+    const spdTicks = spd == null ? '' : [2, 1, 0, -1, -2].map(i => {
       const val = Math.max(0, spdBase + i * spdStep);
       return '<div class="pfd-tick-row ' + (i === 0 ? 'major' : '') + '"><span>' + num(val, 0) + '</span></div>';
     }).join('');
@@ -282,19 +291,19 @@
     // Altitude ASL vertical tape ticks (5 steps around current altitude)
     const altStep = alt > 15000 ? 1000 : (alt > 3000 ? 500 : 100);
     const altBase = Math.round(alt / altStep) * altStep;
-    const altTicks = [2, 1, 0, -1, -2].map(i => {
+    const altTicks = alt == null ? '' : [2, 1, 0, -1, -2].map(i => {
       const val = Math.max(0, altBase + i * altStep);
       return '<div class="pfd-tick-row ' + (i === 0 ? 'major' : '') + '"><span>' + (val >= 10000 ? (val / 1000).toFixed(1) + 'k' : num(val, 0)) + '</span></div>';
     }).join('');
 
     // VSI bar math (+/- 40 m/s scale)
-    const vsiClamped = Math.max(-40, Math.min(40, vsi));
+    const vsiClamped = vsi == null ? 0 : Math.max(-40, Math.min(40, vsi));
     const vsiPct = Math.abs(vsiClamped) / 40 * 44; // up to 44% of height from center
     const vsiTop = vsiClamped >= 0 ? (50 - vsiPct) : 50;
     const vsiCls = vsi < -25 ? 'fast-down' : (vsi < -8 ? 'down' : '');
 
     // AGL warning class when airborne
-    const aglCls = (!v.landed && agl != null) ? (agl < 60 ? 'crit' : agl < 250 ? 'warn' : '') : '';
+    const aglCls = (v.landed !== true && agl != null) ? (agl < 60 ? 'crit' : agl < 250 ? 'warn' : '') : '';
     const stallActive = ffb.stickShaker != null && ffb.stickShaker > 0.05;
 
     const tile = (lbl, state) => '<div class="pfd-tile ' + state + '">' + esc(lbl) + '</div>';
@@ -308,7 +317,7 @@
       + '<div class="pfd-core">'
       // Left Column: Vertical Airspeed Tape + Boost
       + '  <div class="pfd-tape-col">'
-      + '    <div class="pfd-tape-hdr">IAS · SPD</div>'
+      + '    <div class="pfd-tape-hdr">SPEED</div>'
       + '    <div class="pfd-tape spd">'
       +        spdTicks
       + '      <div class="pfd-ptr"><div class="pfd-ptr-val">' + esc(sp.v) + '</div><div class="pfd-ptr-unit">' + esc(sp.u) + '</div></div>'
@@ -319,7 +328,7 @@
       + '  </div>'
       // Center Column: Stall Alert + Real Atmo Strip + Aircraft Config Tiles
       + '  <div class="pfd-center">'
-      +      (stallActive ? '<div class="pfd-stall">▲ STALL · STICK SHAKER ' + Math.round(ffb.stickShaker * 100) + '%</div>' : '')
+      +      (stallActive ? '<div class="pfd-stall">▲ STICK SHAKER ' + Math.round(ffb.stickShaker * 100) + '%</div>' : '')
       + '    <div class="pfd-atmo-grid">'
       + '      <div class="pfd-kv"><div class="k">Atmo Density</div><div class="v accent">' + (v.atmoDensity != null ? num(v.atmoDensity, 2) + ' kg/m³' : '—') + '</div></div>'
       + '      <div class="pfd-kv"><div class="k">Ext Pressure</div><div class="v">' + (vit.pressure != null ? num(vit.pressure, 2) + ' atm' : '—') + '</div></div>'
@@ -327,12 +336,12 @@
       + '      <div class="pfd-kv"><div class="k">Ext Temp</div><div class="v ' + (env.extTempC != null && (env.extTempC < -30 || env.extTempC > 55) ? 'warn' : '') + '">' + (env.extTempC != null ? num(env.extTempC, 1) + ' °C' : '—') + '</div></div>'
       + '    </div>'
       + '    <div class="pfd-cfg-grid">'
-      +        tile(v.gear === 'DEPLOYED' ? 'GEAR DN' : 'GEAR UP', v.gear === 'DEPLOYED' ? 'on' : '')
-      +        tile(v.vtol === 'DEPLOYED' ? 'VTOL ON' : 'VTOL OFF', v.vtol === 'DEPLOYED' ? 'on' : '')
-      +        tile(v.landed ? 'LANDED' : 'AIRBORNE', v.landed ? 'on' : '')
+      +        tile(deployLabel('GEAR', v.gear), v.gear === 'DEPLOYED' ? 'on' : '')
+      +        tile(deployLabel('VTOL', v.vtol), v.vtol === 'DEPLOYED' ? 'on' : '')
+      +        tile(v.landed == null ? 'LANDED —' : (v.landed ? 'LANDED' : 'AIRBORNE'), v.landed === true ? 'on' : '')
       +        tile(v.transformation ? 'CFG ' + (v.transformation === 'STANDARD' ? 'STD' : v.transformation.slice(0, 4)) : 'CFG STD', v.transformation === 'DEPLOYED' ? 'on' : '')
-      +        tile(ifcs.lightAmp ? 'NVG ON' : 'NVG OFF', ifcs.lightAmp ? 'on' : '')
-      +        tile(ifcs.windComp && ifcs.windComp.act ? 'WIND CMP' : 'WIND OFF', ifcs.windComp && ifcs.windComp.act ? 'on' : '')
+      +        tile(!v.ifcs ? 'NVG —' : (ifcs.lightAmp ? 'NVG ON' : 'NVG OFF'), ifcs.lightAmp ? 'on' : '')
+      +        tile(!(ifcs.windComp) ? 'WIND —' : (ifcs.windComp.act ? 'WIND CMP' : 'WIND OFF'), ifcs.windComp && ifcs.windComp.act ? 'on' : '')
       + '    </div>'
       +      ifcsChips(v.ifcs, v.coupled)
       + '  </div>'
@@ -342,7 +351,7 @@
       + '    <div class="pfd-alt-wrap">'
       + '      <div class="pfd-tape alt">'
       +          altTicks
-      + '        <div class="pfd-ptr"><div class="pfd-ptr-val">' + num(alt, 0) + '</div><div class="pfd-ptr-unit">M ASL</div></div>'
+      + '        <div class="pfd-ptr"><div class="pfd-ptr-val">' + (alt == null ? '—' : num(alt, 0)) + '</div><div class="pfd-ptr-unit">M ASL</div></div>'
       + '      </div>'
       + '      <div class="pfd-vsi" title="Vertical Speed Indicator (m/s)">'
       + '        <span>+40</span>'
@@ -352,7 +361,7 @@
       + '      </div>'
       + '    </div>'
       + '    <div class="pfd-subbox ' + aglCls + '">'
-      + '      <div class="k">RADAR AGL · VSI ' + (vsi >= 0 ? '+' : '') + num(vsi, 1) + '</div>'
+      + '      <div class="k">RADAR AGL · VSI ' + (vsi == null ? '—' : (vsi >= 0 ? '+' : '') + num(vsi, 1)) + '</div>'
       + '      <div class="v">' + (agl != null ? num(agl, 0) + ' m' : '—') + '</div>'
       + '    </div>'
       + '  </div>'
@@ -436,7 +445,7 @@
     }
     return '<div class="shield-svg-box"><svg viewBox="0 0 160 160">'
       + '<circle cx="80" cy="80" r="64" stroke="rgba(255,255,255,.07)" stroke-width="8" fill="none"/>'
-      + arcs + wire + '</svg></div>';
+      + arcs + wire + '</svg><div class="wf-note" style="font-size:9px;letter-spacing:.08em;opacity:.55;text-align:center">ILLUSTRATIVE SCHEMATIC · NOT AN EXACT CLASS OUTLINE</div></div>';
   }
 
   function shieldSectorReadouts(faces, level) {
@@ -454,7 +463,9 @@
     if (f.length === 2) {
       return '<div class="shield-sectors">' + cell('FRONT', f[0]) + cell('AFT', f[1]) + '</div>';
     }
-    return '<div class="shield-sectors">' + cell('BUBBLE', f.length === 1 ? f[0] : level) + cell('ARRAY', level) + '</div>';
+    if (f.length === 1) return '<div class="shield-sectors">' + cell('BUBBLE', f[0]) + cell('TOTAL', level) + '</div>';
+    if (level != null) return '<div class="shield-sectors">' + cell('TOTAL', level) + '</div>';
+    return '<div class="shield-sectors">' + cell('SHIELDS', null) + '<div class="sh-sec"><span>STATUS</span><b>NOT REPORTED</b></div></div>';
   }
 
   // Ground vehicles: ship-only subsystems that are not fitted are shown greyed as N/A.
@@ -462,15 +473,28 @@
   // also lack Gravity generators and Life Support; unarmed variants lack Weapons.
   const OPEN_CAB_RE = /(CYCLONE|ROC(?!K)|\bPTV\b|\bSTV\b|MULE|\bNOX\b|DRAGONFLY|HOVERQUAD|RANGER|X1)/i;
   const ARMED_GROUND_RE = /(CYCLONE[-_ ]?(TR|AA|MT)|BALLISTA|\bNOVA\b|STORM|SPARTAN|CENTURION|\bMTC\b)/i;
-  function groundNA(v) {
+  // Model heuristics may only mark a subsystem N/A when the game reports nothing
+  // genuine for it. Reported weapons / quantum / power states always win.
+  function reportedAnn(v, k) {
+    const a = ((v && v.annunciators) || []).find(x => x.name === k);
+    return Boolean(a && a.state && a.state !== 'off' && a.state !== 'unknown');
+  }
+  function groundNA(v, snap) {
     const na = new Set();
     if (!v) return na;
     const name = ((v.name || '') + ' ' + (v.className || '')).toUpperCase();
-    const ground = ((v.type || '').toUpperCase() === 'GROUND') || GROUND_RE.test(name);
+    const t = (v.type || '').toUpperCase();
+    const ground = t === 'GROUND' || t === 'GRAVLEV' || (!t && GROUND_RE.test(name));
     if (!ground) return na;
-    na.add('QDRV'); na.add('QUANTUM');
-    if (OPEN_CAB_RE.test(name)) { na.add('GRAVITY'); na.add('LIFE SUPPORT'); }
-    if (!ARMED_GROUND_RE.test(name)) { na.add('WPN'); na.add('MISL'); na.add('WEAPONS'); }
+    const w = (snap && snap.weapons) || {};
+    const weaponsReported = (Array.isArray(w.weapons) && w.weapons.length > 0) || reportedAnn(v, 'WPN')
+      || Boolean(v.power && v.power['Weapons'] === true);
+    if (!v.quantum && !reportedAnn(v, 'QDRV') && v.qtFuel == null) { na.add('QDRV'); na.add('QUANTUM'); }
+    if (OPEN_CAB_RE.test(name)) {
+      if (!(v.power && v.power['Gravity'] === true)) na.add('GRAVITY');
+      if (!(v.power && v.power['Life Support'] === true)) na.add('LIFE SUPPORT');
+    }
+    if (!ARMED_GROUND_RE.test(name) && !weaponsReported) { na.add('WPN'); na.add('MISL'); na.add('WEAPONS'); }
     return na;
   }
   function isOpenCabGround(v) {
@@ -480,23 +504,25 @@
     return ground && OPEN_CAB_RE.test(name);
   }
 
-  function annGrid(anns, v) {
-    const na = groundNA(v);
+  function annGrid(anns, v, snap) {
+    const na = groundNA(v, snap);
     const order = ['PWR','WPN','THR','SHLD','PROX','QDRV','RADR','MISL','COOL','HIT'];
     const map = {};
     (anns || []).forEach(a => { map[a.name] = a.state; });
     return '<div class="ann-grid">' + order.map(k => {
-      const st = na.has(k) ? 'na' : (map[k] || 'off');
+      // Missing annunciator message or UNSPECIFIED state = not reported, never OFF.
+      const reported = map[k] && map[k] !== 'unknown' ? map[k] : 'nr';
+      const st = (na.has(k) && reported === 'nr') || (na.has(k) && reported === 'off') ? 'na' : reported;
       const lbl = k === 'QDRV' ? 'QTM' : k;
       return '<div class="ann ' + esc(st) + '">' + lbl + '</div>';
     }).join('') + '</div>';
   }
 
-  function powerGrid(pwr, v) {
-    if (!pwr) return '<div class="ct-empty">No power bus telemetry</div>';
-    const na = groundNA(v);
+  function powerGrid(pwr, v, snap) {
+    if (!pwr) return '<div class="ct-empty">Power bus not reported</div>';
+    const na = groundNA(v, snap);
     return '<div class="pwr-grid">' + Object.entries(pwr).map(([k, on]) =>
-      '<div class="pwr ' + (na.has(k.toUpperCase()) ? 'na' : (on ? 'on' : 'off')) + '"' + (na.has(k.toUpperCase()) ? ' title="Not fitted on this vehicle"' : '') + '><span>' + esc(k) + '</span>' + (na.has(k.toUpperCase()) ? '<span class="pna">N/A</span>' : '<span class="pdot"></span>') + '</div>'
+      '<div class="pwr ' + (na.has(k.toUpperCase()) && on !== true ? 'na' : (on ? 'on' : 'off')) + '"' + (na.has(k.toUpperCase()) && on !== true ? ' title="Not fitted on this vehicle (inferred from model)"' : '') + '><span>' + esc(k) + '</span>' + (na.has(k.toUpperCase()) && on !== true ? '<span class="pna">N/A</span>' : '<span class="pdot"></span>') + '</div>'
     ).join('') + '</div>';
   }
 
@@ -530,7 +556,7 @@
     if (!c || !c.title) {
       return '<div class="ct-empty">No contract currently tracked in mobiGlas.</div>';
     }
-    const prog = c.total > 0 ? (c.done + ' / ' + c.total) : 'ACTIVE';
+    const prog = c.total > 0 ? (c.done + ' / ' + c.total + ' visible') : 'ACTIVE';
     const ratio = c.total > 0 ? (c.done / c.total) : null;
     let timerHtml = '';
     if (c.endsAtMs) {
@@ -546,8 +572,15 @@
       + '<div style="display:flex;align-items:center;gap:6px">' + timerHtml + '<span class="ct-prog">' + esc(prog) + '</span></div>'
       + '</div>'
       + (c.objective ? '<div class="ct-obj">' + esc(c.objective) + '</div>' : '')
-      + (ratio != null ? bar('Contract Progress', ratio, Math.round(ratio * 100) + '%') : '')
+      + (ratio != null ? bar('Visible Objectives', ratio, Math.round(ratio * 100) + '%') : '')
       + '</div>';
+  }
+
+  // Armistice is a zone flag only: outside an armistice zone says nothing about
+  // whether weapons are legal there. Unknown when location was not reported.
+  function armisticeLabel(a) {
+    if (!a || a.armistice == null) return 'Unknown';
+    return a.armistice ? 'Armistice zone' : 'Outside armistice';
   }
 
   // Drop consecutive duplicate breadcrumb segments (e.g. microTech › microTech)
@@ -565,17 +598,16 @@
   function locationBody(a) {
     const L = (a && a.location) || [];
     const env = (a && a.environment) || {};
-    const cur = L.length ? L[L.length - 1] : 'Unknown Sector';
-    const inOrbit = L.some(x => /orbit/i.test(x || ''));
+    const cur = L.length ? L[L.length - 1] : 'Unknown location';
     const LC = dedupLoc(L);
-    const path = LC.length > 1 ? LC.slice(0, -1).join(' › ') : (LC.length ? LC[0] : 'Deep Space');
+    const path = LC.length > 1 ? LC.slice(0, -1).join(' › ') : (LC.length ? LC[0] : '—');
     return '<div class="kv-grid">'
       + kv('Current Location', cur, 'accent sm')
       + kv('Region / Hierarchy', path, 'sm')
-      + kv('Jurisdiction', (a && a.jurisdiction) || 'Unmonitored', 'sm')
-      + kv('Zone Status', a && a.armistice ? 'ARMISTICE SAFE' : 'WEAPONS FREE', a && a.armistice ? 'good sm' : 'warn sm')
+      + kv('Jurisdiction', (a && a.jurisdiction) || 'None reported', 'sm')
+      + kv('Zone Status', armisticeLabel(a), a && a.armistice === true ? 'good sm' : 'sm')
       + kv('Ext Temp', env.extTempC != null ? num(env.extTempC, 1) + ' °C' : '—', 'sm')
-      + kv('Atmosphere', env.breathable == null ? '—' : (env.breathable ? 'BREATHABLE' : (inOrbit ? 'VACUUM · UNBREATHABLE' : 'UNBREATHABLE')), env.breathable === false ? 'warn sm' : 'good sm')
+      + kv('Atmosphere', env.breathable == null ? '—' : (env.breathable ? 'BREATHABLE' : 'UNBREATHABLE'), env.breathable === false ? 'warn sm' : (env.breathable === true ? 'good sm' : 'sm'))
       + '</div>';
   }
 
@@ -597,7 +629,7 @@
             + '<div style="text-align:right"><div class="big-lbl">G-Load / Peak</div><div class="kv-v accent">' + num(v.g, 1) + 'G <span style="font-size:13px;color:var(--muted)">(' + num(v.gPeak, 1) + 'G)</span></div></div>'
             + '</div>'
             + '<div class="kv-grid g3">'
-            + kv('Flight Regime', 'DEEP SPACE', 'accent sm')
+            + kv('Flight Regime', flightRegime(v), 'accent sm')
             + kv('Radar Alt (AGL)', v.radarAlt != null ? num(v.radarAlt, 0) + ' m' : '—')
             + kv('Climb (VSI)', v.vsi != null ? (v.vsi >= 0 ? '+' : '') + num(v.vsi, 1) + ' m/s' : '—')
             + '</div>'
@@ -631,7 +663,7 @@
           const wList = (w.weapons || []).slice(0, 4).map(x =>
             '<div class="wpn-row ' + (x.group ? 'grp' : '') + '"><span>' + esc(x.name) + '</span><span class="chip ' + (x.ready ? 'on' : 'warn') + '" style="padding:1px 6px;font-size:10px">' + (x.ready ? 'RDY' : (x.powered ? 'CHRG' : 'OFF')) + '</span></div>'
           ).join('');
-          return annGrid(v.annunciators, v)
+          return annGrid(v.annunciators, v, s)
             + '<div class="kv-grid g3">'
             + kv('Weapon Preset', w.preset || '—', 'sm')
             + kv('Decoy Flares', cm.DECOY != null ? String(cm.DECOY) : '—', 'accent')
@@ -653,11 +685,11 @@
             + '<span class="chip ' + (v.gear === 'DEPLOYED' ? 'on' : '') + '">GEAR: ' + esc(v.gear || '—') + '</span>'
             + (v.vtol ? '<span class="chip ' + (v.vtol === 'DEPLOYED' ? 'on' : '') + '">VTOL: ' + esc(v.vtol) + '</span>' : '')
             + (v.transformation ? '<span class="chip ' + (v.transformation === 'DEPLOYED' ? 'on' : '') + '">CONFIG: ' + esc(v.transformation) + '</span>' : '')
-            + '<span class="chip ' + (v.lights ? 'on' : '') + '">LIGHTS: ' + (v.lights ? 'ON' : 'OFF') + '</span>'
-            + '<span class="chip ' + (v.doors && v.doors.open === 'OPENED' ? 'warn' : '') + '">DOORS: ' + esc(v.doors ? v.doors.open : '—') + '</span>'
-            + '<span class="chip ' + (q.state && q.state !== 'IDLE' ? 'on' : '') + '">QT: ' + esc(q.state || 'IDLE') + '</span>'
+            + '<span class="chip ' + (v.lights === true ? 'on' : '') + '">LIGHTS: ' + (v.lights == null ? '—' : (v.lights ? 'ON' : 'OFF')) + '</span>'
+            + '<span class="chip ' + (v.doors && v.doors.open === 'OPENED' ? 'warn' : '') + '">DOORS: ' + esc(v.doors && v.doors.open ? v.doors.open : '—') + '</span>'
+            + '<span class="chip ' + (q.state && q.state !== 'IDLE' && q.state !== 'OFF' ? 'on' : '') + '">QT: ' + esc(q.state || '—') + '</span>'
             + '</div>'
-            + powerGrid(v.power, v);
+            + powerGrid(v.power, v, s);
         }
       },
       {
@@ -709,7 +741,7 @@
             + bar('Host Shields', v.shieldLevel)
             + bar('Host Hull', v.hull)
             + '</div></div>'
-            + annGrid(v.annunciators, v)
+            + annGrid(v.annunciators, v, s)
             + '<div class="kv-grid">'
             + kv('Host Decoys', cm.DECOY != null ? String(cm.DECOY) : '—', 'accent')
             + kv('Host Noise', cm.NOISE != null ? String(cm.NOISE) : '—', 'accent')
@@ -749,10 +781,10 @@
             + bar('Drive Fuel (H2)', v.h2)
             + bar('Boost Reserve', v.boostReserve)
             + '<div class="chips">'
-            + '<span class="chip ' + (v.lights ? 'on' : '') + '">HEADLIGHTS: ' + (v.lights ? 'ON' : 'OFF') + '</span>'
+            + '<span class="chip ' + (v.lights === true ? 'on' : '') + '">HEADLIGHTS: ' + (v.lights == null ? '—' : (v.lights ? 'ON' : 'OFF')) + '</span>'
             + (isOpenCabGround(v)
-            ? '<span class="chip ' + (v.doors && v.doors.open === 'OPENED' ? 'warn' : '') + '">TAILGATE: ' + esc(v.doors ? v.doors.open : '—') + '</span><span class="chip">CAB: OPEN</span>'
-            : '<span class="chip ' + (v.doors && v.doors.open === 'OPENED' ? 'warn' : '') + '">HATCH: ' + esc(v.doors ? v.doors.open + ' / ' + v.doors.lock : '—') + '</span>')
+            ? '<span class="chip ' + (v.doors && v.doors.open === 'OPENED' ? 'warn' : '') + '">TAILGATE: ' + esc(v.doors && v.doors.open ? v.doors.open : '—') + '</span><span class="chip">CAB: OPEN</span>'
+            : '<span class="chip ' + (v.doors && v.doors.open === 'OPENED' ? 'warn' : '') + '">HATCH: ' + esc(v.doors ? ((v.doors.open || '—') + ' / ' + (v.doors.lock || '—')) : '—') + '</span>')
             + '</div>';
         }
       },
@@ -767,8 +799,8 @@
             + bar('Shield Array', v.shieldLevel)
             + bar('Hull / Armor', v.hull)
             + '</div></div>'
-            + annGrid(v.annunciators, v)
-            + powerGrid(v.power, v);
+            + annGrid(v.annunciators, v, s)
+            + powerGrid(v.power, v, s);
         }
       },
       {
@@ -816,7 +848,7 @@
             + bar('Shields', v.shieldLevel)
             + bar('Hull', v.hull)
             + '</div></div>'
-            + annGrid(v.annunciators, v);
+            + annGrid(v.annunciators, v, s);
         }
       },
       {
@@ -825,7 +857,7 @@
       },
       {
         id: 'mining_power', title: 'Power Bus & Sector', sub: () => '9 SUBSYSTEMS', span: 'c6',
-        render: s => powerGrid(s.vehicle && s.vehicle.power, s.vehicle) + locationBody(s.actor)
+        render: s => powerGrid(s.vehicle && s.vehicle.power, s.vehicle, s) + locationBody(s.actor)
       }
     ],
 
@@ -838,7 +870,7 @@
           return headingTape(v.heading)
             + '<div class="kv-grid g3">'
             + kv('Approach', sp.v + ' ' + sp.u, 'accent')
-            + kv('Clearance', v.radarAlt != null ? num(v.radarAlt, 1) + ' m' : '—')
+            + kv('Radar Alt (AGL)', v.radarAlt != null ? num(v.radarAlt, 1) + ' m' : '—')
             + kv('Cargo Doors', v.doors ? v.doors.open : '—', v.doors && v.doors.open === 'OPENED' ? 'warn sm' : 'sm')
             + '</div>'
             + bar('Hydrogen Fuel', v.h2)
@@ -856,7 +888,7 @@
             + bar('Shields', v.shieldLevel)
             + bar('Hull', v.hull)
             + '</div></div>'
-            + annGrid(v.annunciators, v);
+            + annGrid(v.annunciators, v, s);
         }
       },
       {
@@ -865,7 +897,7 @@
       },
       {
         id: 'salvage_power', title: 'Power Bus & Sector', sub: () => '9 SUBSYSTEMS', span: 'c6',
-        render: s => powerGrid(s.vehicle && s.vehicle.power, s.vehicle) + locationBody(s.actor)
+        render: s => powerGrid(s.vehicle && s.vehicle.power, s.vehicle, s) + locationBody(s.actor)
       }
     ],
 
@@ -892,7 +924,14 @@
             cards.push('<div class="haz-card ' + (vit.intoxication >= 2 ? 'crit' : '') + '"><div class="haz-icon">+</div><div><div class="haz-t">' + (lvls[vit.intoxication] || 'BDL ' + vit.intoxication) + '</div><div class="haz-s">Medpen / drug blood level elevated — detox pen advised</div></div></div>');
           }
           if (!cards.length) {
-            cards.push('<div class="haz-card good"><div class="haz-icon">✓</div><div><div class="haz-t">ENVIRONMENT &amp; BIOMETRICS NOMINAL</div><div class="haz-s">Breathable air · Safe thermal range · BDL 0 (Sober)</div></div></div>');
+            // Only claim nominal when the supporting telemetry was actually reported.
+            const haveEnv = Boolean(a.environment) && env.breathable != null;
+            const haveVit = Boolean(a.vitals) && vit.intoxication != null;
+            if (haveEnv && haveVit && env.breathable === true) {
+              cards.push('<div class="haz-card good"><div class="haz-icon">✓</div><div><div class="haz-t">NO HAZARDS REPORTED</div><div class="haz-s">Breathable atmosphere · BDL 0 (Sober) · no radiation or thermal alert</div></div></div>');
+            } else {
+              cards.push('<div class="haz-card"><div class="haz-icon">—</div><div><div class="haz-t">HAZARD STATUS NOT REPORTED</div><div class="haz-s">Waiting for environment and vitals telemetry</div></div></div>');
+            }
           }
           return '<div class="hazard-strip">' + cards.join('') + '</div>';
         }
@@ -908,7 +947,7 @@
             + '<div class="kv-grid g3">'
             + kv('Heart Rate', vit.heartRate ? num(vit.heartRate, 0) + ' BPM' : '—', 'accent')
             + kv('Body Temp', vit.tempC != null ? num(vit.tempC, 1) + ' °C' : '—')
-            + kv('Gravity / Atm', num(vit.gravity, 2) + 'G · ' + num(vit.pressure, 2) + ' atm', 'sm')
+            + kv('Gravity / Atm', (vit.gravity != null ? num(vit.gravity, 2) + 'G' : '—') + ' · ' + (vit.pressure != null ? num(vit.pressure, 2) + ' atm' : '—'), 'sm')
             + '</div>';
         }
       },
@@ -932,16 +971,16 @@
   function pressureHPa(p) {
     if (p == null || isNaN(p)) return '—';
     // SC 5.0 sends pressure in atm (1.00 = 1013 hPa)
-    return String(p <= 5 ? Math.round(p * 1013.25) : Math.round(p)) + ' hPa';
+    return String(Math.round(p * 1013.25)) + ' hPa'; // API unit is always atmospheres
   }
   function atmosphereLabel(a) {
     const env = (a && a.environment) || {};
     const vit = (a && a.vitals) || {};
     const L = (a && a.location) || [];
-    if (env.breathable === true) return { t: 'SAFE', c: 'good' };
+    if (env.breathable === true) return { t: 'BREATHABLE', c: 'good' };
     if (env.breathable == null) return { t: '—', c: '' };
-    const orbit = L.some(x => /orbit|space/i.test(x || ''));
-    if (orbit || (vit.pressure != null && vit.pressure < 0.01)) return { t: 'VACUUM', c: 'warn' };
+    // Vacuum only from an actual near-zero reported pressure, never from place names.
+    if (vit.pressure != null && vit.pressure < 0.01) return { t: 'UNBREATHABLE · VACUUM (est.)', c: 'warn' };
     return { t: 'UNBREATHABLE', c: 'warn' };
   }
   function groundEnvBody(s) {
@@ -953,10 +992,10 @@
     return '<div class="kv-grid g3">'
       + kv('Atmosphere', atmo.t, (atmo.c ? atmo.c + ' ' : '') + 'sm')
       + kv('External Temp', env.extTempC != null ? num(env.extTempC, 1) + ' °C' : '—', (env.extTempC != null && (env.extTempC < -20 || env.extTempC > 50) ? 'warn ' : 'accent ') + 'sm')
-      + kv('Radiation', rad != null ? num(rad, 2) + ' R/s' : '—', (rad != null && rad > 0.15 ? 'warn ' : '') + 'sm')
+      + kv('Radiation Rate', rad != null ? num(rad, 2) : '—', (rad != null && rad > 0.15 ? 'warn ' : '') + 'sm')
       + kv('Gravity', vit.gravity != null ? num(vit.gravity, 2) + ' G' : '—', 'sm')
       + kv('Pressure', pressureHPa(vit.pressure), 'sm')
-      + kv('Jurisdiction', a.jurisdiction || 'Unmonitored', 'sm')
+      + kv('Jurisdiction', a.jurisdiction || 'None reported', 'sm')
       + '</div>';
   }
   function driverVitalsBody(s) {
@@ -968,22 +1007,24 @@
       + '<div class="kv-grid g3">'
       + kv('Body Temp', vit.tempC != null ? num(vit.tempC, 1) + ' °C' : '—')
       + kv('Heart Rate', vit.heartRate ? num(vit.heartRate, 0) + ' bpm' : '—', 'accent')
-      + kv('Blood Drug Level', vit.intoxication ? 'BDL ' + vit.intoxication : 'BDL 0', vit.intoxication ? 'warn sm' : 'good sm')
+      + kv('Blood Drug Level', vit.intoxication == null ? '—' : 'BDL ' + vit.intoxication, vit.intoxication ? 'warn sm' : (vit.intoxication === 0 ? 'good sm' : 'sm'))
       + '</div>';
   }
   function seatSummaryBody(s) {
     const a = s.actor || {};
+    const ctx = zgResolveContext(s);
     const sid = seatIdentityFor(a);
-    const role = seatLabel(a) || a.crewRole || '—';
+    const role = seatLabel(a) || (a.crewRole ? zgRoleLabel(a.crewRole) : '') || '—';
+    const veh = sid ? sid.fullName : (ctx.mode === 'SEATED' ? 'Seated · vehicle not reported' : (ctx.ground ? 'Ground Vehicle' : 'Vehicle not reported'));
     return '<div class="kv-grid">'
-      + kv('Vehicle', sid ? sid.fullName : 'Ground Vehicle', 'accent sm')
+      + kv('Vehicle', veh, 'accent sm')
       + kv('Manufacturer', sid ? sid.manufacturerFull : '—', 'sm')
       + kv('Seat', role, 'sm')
       + kv('Crew Role', a.crewRole ? zgRoleLabel(a.crewRole) : '—', 'sm')
       + kv('Operator Mode', a.operatorMode || '—', 'sm')
-      + kv('Status', a.locomotion === 'SEATED' ? 'SEATED' : (a.locomotion || '—'), 'good sm')
+      + kv('Status', ctx.seated ? 'SEATED' : (a.locomotion || '—'), 'good sm')
       + '</div>'
-      + '<div class="ct-empty" style="margin-top:8px">Star Citizen 5.0 telemetry reports seat-only data for this ground vehicle · Driver vitals &amp; environment shown live.</div>';
+      + '<div class="ct-empty" style="margin-top:8px">Star Citizen 5.0 sent no vehicle telemetry for this seat · vehicle instruments unavailable · vitals &amp; environment shown live.</div>';
   }
   const GROUND_SEAT_PANELS = [
     { id: 'ground_seat', title: 'Vehicle Seat Active', sub: s => { const sid = seatIdentityFor(s.actor); return sid ? sid.manufacturer.toUpperCase() : 'GROUND'; }, span: 'c6', render: seatSummaryBody },
@@ -993,12 +1034,13 @@
     { id: 'contract', title: 'Tracked Contract & Objectives', sub: () => 'MOBIGLAS', span: 'c12', render: s => contractBody(s.actor) }
   ];
   function panelsFor(mode, snap) {
-    if (mode === 'GROUND' && snap && groundSeatOnly(snap)) return GROUND_SEAT_PANELS;
+    if (mode === 'SEATED') return GROUND_SEAT_PANELS;
+    if ((mode === 'GROUND' || mode === 'MINING' || mode === 'SALVAGE') && snap && groundSeatOnly(snap)) return GROUND_SEAT_PANELS;
     return MODE_PANELS[mode] || MODE_PANELS.ON_FOOT;
   }
 
   // ---------- Modular Layout Persistence ----------
-  function layoutStorageKey(mode) { return 'zg_layout_v4_' + mode + (mode === 'GROUND' && lastSnap && groundSeatOnly(lastSnap) ? '_seat' : ''); }
+  function layoutStorageKey(mode) { return 'zg_layout_v4_' + mode + ((mode === 'GROUND' || mode === 'MINING' || mode === 'SALVAGE' || mode === 'SEATED') && lastSnap && groundSeatOnly(lastSnap) ? '_seat' : ''); }
 
   function getModeLayout(mode) {
     const defs = panelsFor(mode, (typeof snap !== 'undefined' && snap) || lastSnap);
@@ -1197,17 +1239,19 @@
       el.hidden = true;
       return;
     }
+    // Neutral labels: report the game's annunciator, not an inferred cause.
     const labelMap = {
-      MISL: 'MISSILE LOCK', HIT: 'HULL IMPACT', PROX: 'PROXIMITY',
-      SHLD: 'SHIELD CRITICAL', COOL: 'OVERHEAT', PWR: 'POWER FAULT',
-      THR: 'THRUSTER FAULT', WPN: 'WEAPON FAULT', QDRV: 'Q-DRIVE FAULT', RADR: 'RADAR FAULT'
+      MISL: 'MISSILE WARNING', HIT: 'HIT', PROX: 'PROXIMITY',
+      SHLD: 'SHIELDS', COOL: 'COOLING', PWR: 'POWER',
+      THR: 'THRUSTERS', WPN: 'WEAPONS', QDRV: 'Q-DRIVE', RADR: 'RADAR'
     };
+    const stateTag = st => (st === 'major' || st === 'major-flash') ? ' · MAJOR' : ' · MINOR';
     const isCrit = stall || majors.length > 0;
     el.className = 'mc-banner' + (isCrit ? '' : ' warn-only');
     let html = '<span class="mc-lead">' + (isCrit ? 'MASTER WARNING' : 'MASTER CAUTION') + '</span>';
-    if (stall) html += '<span class="mc-pill stall">STALL · FLIGHT ENVELOPE</span>';
-    majors.forEach(a => { html += '<span class="mc-pill">' + esc(labelMap[a.name] || a.name) + '</span>'; });
-    flashMinors.forEach(a => { html += '<span class="mc-pill">' + esc(labelMap[a.name] || a.name) + '</span>'; });
+    if (stall) html += '<span class="mc-pill stall">STICK SHAKER</span>';
+    majors.forEach(a => { html += '<span class="mc-pill">' + esc((labelMap[a.name] || a.name) + stateTag(a.state) + (a.state === 'major-flash' ? ' · FLASHING' : '')) + '</span>'; });
+    flashMinors.forEach(a => { html += '<span class="mc-pill">' + esc((labelMap[a.name] || a.name) + ' · MINOR · FLASHING') + '</span>'; });
     el.innerHTML = html;
     el.hidden = false;
   }
@@ -1249,9 +1293,11 @@
     const traveling = Boolean(q && q.state === 'TRAVELING');
 
     if (wasQtTraveling && !traveling) {
+      // Leaving TRAVELING is not a confirmed arrival (travel can abort or
+      // telemetry can drop), so no arrival styling is triggered.
       qtPeek = false;
       qtPeakDistKm = 0;
-      qtArrivalPulseUntil = Date.now() + 2600;
+      qtArrivalPulseUntil = 0;
     }
     wasQtTraveling = traveling;
 
@@ -1264,9 +1310,8 @@
 
     if (!traveling) return;
     if (q.remainKm != null && q.remainKm > qtPeakDistKm) qtPeakDistKm = q.remainKm;
-    const prog = (qtPeakDistKm > 0 && q.remainKm != null && qtPeakDistKm > q.remainKm)
-      ? Math.max(12, Math.min(99, Math.round((1 - q.remainKm / qtPeakDistKm) * 100)))
-      : (q.eta != null ? Math.max(20, Math.min(92, Math.round(100 - (q.eta / 65) * 100))) : 64);
+    // Progress only from the first observed remaining distance; otherwise indeterminate.
+    const prog = zgQuantumProgress(qtPeakDistKm, q.remainKm);
     const sp = spdFmt(v.speed);
     $('qtShipName').textContent = v.name || '';
     $('qtDest').textContent = q.dest || 'QUANTUM DESTINATION';
@@ -1274,8 +1319,10 @@
     $('qtDist').textContent = distKmFmt(q.remainKm);
     $('qtFuel').textContent = pct(v.qtFuel);
     $('qtSpd').textContent = sp.v + ' ' + sp.u;
-    $('qtBarFill').style.width = prog + '%';
-    $('qtPctLbl').textContent = q.eta != null ? ('T-' + Math.round(q.eta) + 'S') : 'IN TRANSIT';
+    $('qtBarFill').style.width = (prog == null ? 100 : prog) + '%';
+    $('qtBarFill').style.opacity = prog == null ? '0.35' : '';
+    $('qtPctLbl').textContent = (prog == null ? 'PROGRESS NOT REPORTED' : prog + '% · SINCE FIRST READING')
+      + (q.eta != null ? ' · T-' + Math.round(q.eta) + 'S' : '');
   }
 
   // ---------- Subtle Cockpit Caution Edge Pulse (Visual-Only, Zero Audio) ----------
@@ -1295,7 +1342,7 @@
       el.className = 'crit';
     } else if (lowShield) {
       el.className = 'warn';
-    } else if (qtReady || Date.now() < qtArrivalPulseUntil) {
+    } else if (qtReady) {
       el.className = 'qt';
     } else {
       el.className = '';
@@ -1320,7 +1367,7 @@
     const sid = (mode !== 'ON_FOOT' && !(v && v.name)) ? seatIdentityFor(a) : null;
     $('shipTitle').textContent = (mode !== 'ON_FOOT' && v && v.name)
       ? v.name
-      : (sid ? sid.fullName : (a ? 'EXO-SUIT TELEMETRY' : 'Waiting for Telemetry'));
+      : (sid ? sid.fullName : (mode === 'SEATED' ? 'SEATED · VEHICLE NOT REPORTED' : (mode !== 'ON_FOOT' && a ? 'SEATED · VEHICLE NOT REPORTED' : (a ? 'EXO-SUIT TELEMETRY' : 'Waiting for Telemetry'))));
     const L = (a && a.location) || [];
     const seatTxt = seatLabel(a);
     $('shipSub').textContent = (mode !== 'ON_FOOT' && (v || sid))
@@ -1341,9 +1388,13 @@
       MINING: 'MINING',
       SALVAGE: 'SALVAGE',
       GROUND: 'GROUND',
+      SEATED: 'SEATED',
       ON_FOOT: (a && a.locomotion === 'EVA') ? 'EVA' : 'SUIT'
     };
-    $('modeBadge').textContent = modeNames[mode] || mode;
+    // Use the actual crew role instead of always calling a ship context PILOT.
+    let modeTxt = modeNames[mode] || mode;
+    if (mode === 'SPACESHIP' && a && a.crewRole && a.crewRole !== 'PILOT') modeTxt = zgRoleLabel(a.crewRole).toUpperCase();
+    $('modeBadge').textContent = modeTxt;
 
     // Persistent Top Bar: Credits, Session Delta, Session Deaths/Incap, CrimeStat
     $('topCredits').textContent = (a && a.uecBalance != null) ? num(a.uecBalance, 0) + ' aUEC' : '— aUEC';
@@ -1375,14 +1426,14 @@
       $('chkObsDeaths').checked = Boolean(sess.obsDeaths);
     }
 
-    const cs = (a && a.crimeStat) || 0;
+    const cs = a ? (a.crimeStat || 0) : null;
     const csEl = $('topCS');
-    csEl.className = 'persist-pill cs-pill ' + (cs === 0 ? 'cs-clean' : cs <= 2 ? 'cs-warn' : 'cs-crit');
-    $('topCSVal').textContent = cs === 0 ? 'CS 0 · CLEAN' : 'CRIMESTAT ' + cs;
+    csEl.className = 'persist-pill cs-pill ' + (cs == null ? '' : cs === 0 ? 'cs-clean' : cs <= 2 ? 'cs-warn' : 'cs-crit');
+    $('topCSVal').textContent = cs == null ? 'CS —' : (cs === 0 ? 'CS 0 · CLEAN' : 'CRIMESTAT ' + cs);
 
     // Status Chip & Demo Bar
     $('stDot').className = 'dot ' + (isDemo ? 'demo' : (s.status || 'offline'));
-    $('stTxt').textContent = isDemo ? 'DEMO' : (s.status || 'OFFLINE').toUpperCase();
+    $('stTxt').textContent = isDemo ? 'DEMO' : (s.status === 'stale' ? 'STALE' : (s.status || 'OFFLINE').toUpperCase());
     $('demoBtn').classList.toggle('on', isDemo);
     $('demoBar').classList.toggle('show', isDemo);
     if (isDemo && s.demoScene) {
@@ -1403,11 +1454,11 @@
       ? num(g.serverFps, 1) + (g.serverHitches ? ' (' + g.serverHitches + 'h)' : '')
       : '—';
     $('ribShard').textContent = g.shard || '—';
-    $('ribVer').textContent = 'v' + (s.version || '4.0.4');
+    $('ribVer').textContent = 'v' + (s.version || '4.0.5');
 
     // Modular Grid Build / Patch
     // v4.0.4: also rebuild when ground layout flips between seat-only and full vehicle
-    const layoutSig = mode + (mode === 'GROUND' && groundSeatOnly(s) ? ':seat' : '');
+    const layoutSig = mode + ((mode === 'GROUND' || mode === 'MINING' || mode === 'SALVAGE') && groundSeatOnly(s) ? ':seat' : '');
     const modeChanged = layoutSig !== currentMode;
     if (modeChanged) {
       currentMode = layoutSig;

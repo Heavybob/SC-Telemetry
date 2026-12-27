@@ -1,5 +1,5 @@
 ================================================================
-  ZG TELEMETRY DECK v4.0.4 — STAR CITIZEN 5.0 LOCAL TELEMETRY
+  ZG TELEMETRY DECK v4.0.5 — STAR CITIZEN 5.0 LOCAL TELEMETRY
   an app brought to you by ZG. (and Grok)
   Made by the Community · Strictly Display-Only · Local-Only
 ================================================================
@@ -76,3 +76,21 @@ Independent, unofficial community project; neither endorsed nor supported by
 Roberts Space Industries or Cloud Imperium Games. Star Citizen, Roberts Space
 Industries, and all related images, trademarks, and game content are the
 property of Cloud Imperium Rights LLC and Cloud Imperium Games.
+
+WHAT'S NEW IN v4.0.5 (ACCURACY PASS)
+-----------------------------------
+- Seated crew/passengers are shown as SEATED, never ON_FOOT, when the game
+  sends no vehicle data. Seat-only ground vehicles (Cyclone etc.) still work.
+- Mining/salvage views follow the operator mode the game reports.
+- Reported weapons (e.g. Pulse / Nox) are never hidden by model guesses.
+- Missing telemetry shows as --, NOT REPORTED or Unknown, not 0 / OFF / SAFE.
+- Atmosphere detection uses reported density only (no fixed altitude ceiling).
+- Quantum travel shows real ETA / remaining distance; progress only from the
+  first observed distance; leaving quantum is not shown as a confirmed arrival.
+- Duplicate telemetry frames no longer double-count deaths/incapacitations.
+- Units and labels: Speed (m/s), pressure always atm -> hPa, radiation rate
+  without an unsupported unit, Armistice zone / Outside armistice / Unknown.
+- STALE status when the game stops sending frames; NaN/Inf values sanitized.
+- Optional -lan view is read-only; diagnostics and settings stay local.
+- Windows system tray icon now uses the Zylla Gaming emblem.
+- Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4.
