@@ -89,12 +89,13 @@ This writes `dist_win/ZG_SC_Telemetry_v<version>.exe` plus an identical `dist_wi
 
 ## Continuous integration
 
-GitHub Actions runs on every push to `main` and on pull requests:
+GitHub Actions runs on every push, pull request, and `v*` tag:
 
 - Go tests on Linux and Windows
 - frontend regression tests (`node tools/test_frontend.mjs`)
 - `govulncheck` against the Go vulnerability database
 - a Windows amd64 release build via `tools/build_windows.sh`
+- a GitHub Release with the `.exe` files and `SHA256SUMS.txt` when a `v*` tag is pushed
 
 Download the `ZG_SC_Telemetry-windows-amd64` artifact from the workflow run to get `ZG_SC_Telemetry.exe` and the versioned `ZG_SC_Telemetry_v<version>.exe`.
 
