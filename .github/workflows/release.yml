@@ -1,0 +1,279 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Validate release tag and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must match vMAJOR.MINOR.PATCH (for example, v4.1.3)."
+            exit 1
+          fi
+          VERSION="$(sed -n 's/^const version = "\(.*\)"$/\1/p' main.go)"
+          if [ -z "$VERSION" ] || [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match const version in main.go ($VERSION)."
+            exit 1
+          fi
+          echo "Release tag $TAG matches main.go."
+      - name: Verify tagged commit is on main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)"
+          case "$status" in
+            identical|behind) echo "Tagged commit is on main." ;;
+            *)
+              echo "::error::Tagged commit $GITHUB_SHA is not on main (comparison: $status)."
+              exit 1
+              ;;
+          esac
+      - name: Verify Go modules
+        run: go mod verify
+      - name: Check go.mod tidy
+        shell: bash
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: Go tests
+        run: go test ./...
+      - name: Frontend tests
+        run: node tools/test_frontend.mjs
+      - name: Vulnerability check
+        shell: bash
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  test-windows:
+    name: Test Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Validate release tag and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must match vMAJOR.MINOR.PATCH (for example, v4.1.3)."
+            exit 1
+          fi
+          VERSION="$(sed -n 's/^const version = "\(.*\)"$/\1/p' main.go)"
+          if [ -z "$VERSION" ] || [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match const version in main.go ($VERSION)."
+            exit 1
+          fi
+          echo "Release tag $TAG matches main.go."
+      - name: Go tests
+        run: go test ./...
+
+  build-windows:
+    name: Build Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [test, test-windows]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Validate release tag and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must match vMAJOR.MINOR.PATCH (for example, v4.1.3)."
+            exit 1
+          fi
+          VERSION="$(sed -n 's/^const version = "\(.*\)"$/\1/p' main.go)"
+          if [ -z "$VERSION" ] || [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match const version in main.go ($VERSION)."
+            exit 1
+          fi
+          echo "Release tag $TAG matches main.go."
+      - name: Build Windows release binary
+        shell: bash
+        run: bash tools/build_windows.sh
+      - name: Verify and package release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/inspect_pe_resources.py "dist_win/ZG_SC_Telemetry_$TAG.exe" > "$RUNNER_TEMP/pe-resources.txt"
+          cat "$RUNNER_TEMP/pe-resources.txt"
+          grep -q '^type RT_ICON$' "$RUNNER_TEMP/pe-resources.txt"
+          grep -q '^type RT_GROUP_ICON$' "$RUNNER_TEMP/pe-resources.txt"
+          grep -q '^type RT_VERSION$' "$RUNNER_TEMP/pe-resources.txt"
+          grep -Fxq "  FileVersion: ${TAG#v}.0" "$RUNNER_TEMP/pe-resources.txt"
+          grep -Fxq "  ProductVersion: ${TAG#v}.0" "$RUNNER_TEMP/pe-resources.txt"
+          grep -Fxq "  FixedFileInfo FileVersion: ${TAG#v}.0" "$RUNNER_TEMP/pe-resources.txt"
+          grep -Fxq "  FixedFileInfo ProductVersion: ${TAG#v}.0" "$RUNNER_TEMP/pe-resources.txt"
+          grep -Fxq "  OriginalFilename: ZG_SC_Telemetry_$TAG.exe" "$RUNNER_TEMP/pe-resources.txt"
+
+          mkdir -p release-assets
+          cp "dist_win/ZG_SC_Telemetry_$TAG.exe" "release-assets/ZG_SC_Telemetry_$TAG.exe"
+          cp "release-assets/ZG_SC_Telemetry_$TAG.exe" release-assets/ZG_SC_Telemetry.exe
+          cmp "release-assets/ZG_SC_Telemetry_$TAG.exe" release-assets/ZG_SC_Telemetry.exe
+          cd release-assets
+          sha256sum "ZG_SC_Telemetry_$TAG.exe" ZG_SC_Telemetry.exe > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Upload release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ZG_SC_Telemetry-release
+          path: |
+            release-assets/ZG_SC_Telemetry_${{ github.ref_name }}.exe
+            release-assets/ZG_SC_Telemetry.exe
+            release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Publish release
+    if: github.repository == 'zyllagaming/SC-Telemetry'
+    needs: [test, test-windows, build-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check that the release does not already exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release tag."
+            exit 1
+          fi
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')"
+          while IFS= read -r release_tag; do
+            if [ "$release_tag" = "$TAG" ]; then
+              echo "::error::A release for $TAG already exists. Nothing was changed."
+              exit 1
+            fi
+          done <<< "$existing"
+
+          # Confirm the remote tag still identifies the commit that was tested and built.
+          object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')"
+          for _ in 1 2 3 4 5; do
+            read -r object_type object_sha <<< "$object"
+            [ "$object_type" = "tag" ] || break
+            object="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" --jq '.object.type + " " + .object.sha')"
+          done
+          read -r object_type object_sha <<< "$object"
+          if [ "$object_type" != "commit" ] || [ "$object_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Remote tag $TAG no longer points to the tested commit $GITHUB_SHA."
+            exit 1
+          fi
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ZG_SC_Telemetry-release
+          path: release-assets
+      - name: Verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          expected="$(printf '%s\n' "ZG_SC_Telemetry_$TAG.exe" ZG_SC_Telemetry.exe)"
+          names="$(awk '{print $2}' SHA256SUMS.txt)"
+          if [ "$names" != "$expected" ] || [ "$(wc -l < SHA256SUMS.txt)" -ne 2 ]; then
+            echo "::error::SHA256SUMS.txt does not list the expected release binaries."
+            exit 1
+          fi
+          sha256sum --check --strict SHA256SUMS.txt
+          cmp "ZG_SC_Telemetry_$TAG.exe" ZG_SC_Telemetry.exe
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/ZG_SC_Telemetry_${{ github.ref_name }}.exe
+            release-assets/ZG_SC_Telemetry.exe
+            release-assets/SHA256SUMS.txt
+      - name: Publish GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            --jq .body > "$RUNNER_TEMP/generated-notes.md"
+
+          {
+            printf 'Download **ZG_SC_Telemetry_%s.exe** (identical to **ZG_SC_Telemetry.exe**).\n\n' "$TAG"
+            printf 'Close any running version of ZG Telemetry Deck before replacing the existing executable.\n\n'
+            printf 'Built and published by GitHub Actions from commit [`%s`](%s/%s/commit/%s). See the [workflow run](%s/%s/actions/runs/%s).\n\n' \
+              "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf '### SHA-256 checksums\n\n\x60\x60\x60text\n'
+            cat release-assets/SHA256SUMS.txt
+            printf '\x60\x60\x60\n\n'
+            printf 'The executable is not Windows code-signed. To verify that it was built by this workflow:\n\n'
+            printf '\x60\x60\x60bash\ngh attestation verify ZG_SC_Telemetry_%s.exe --repo %s --signer-workflow %s/.github/workflows/release.yml\n\x60\x60\x60\n\n' \
+              "$TAG" "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY"
+            printf 'Strictly display-only and local-only. The OBS /chyron never shows shard name or shard ID.\n\n'
+            cat "$RUNNER_TEMP/generated-notes.md"
+            printf '\n'
+          } > "$RUNNER_TEMP/release-notes.md"
+
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')"
+          while IFS= read -r release_tag; do
+            if [ "$release_tag" = "$TAG" ]; then
+              echo "::error::A release for $TAG already exists. Nothing was changed."
+              exit 1
+            fi
+          done <<< "$existing"
+
+          gh release create "$TAG" \
+            "release-assets/ZG_SC_Telemetry_$TAG.exe" \
+            release-assets/ZG_SC_Telemetry.exe \
+            release-assets/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --target "$GITHUB_SHA" \
+            --title "ZG Telemetry Deck $TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest

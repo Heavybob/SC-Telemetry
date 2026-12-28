@@ -104,7 +104,17 @@ GitHub Actions runs on every push to `main`, on pull requests, and when started 
 
 Download the `ZG_SC_Telemetry-windows-amd64` artifact from the workflow run to get `ZG_SC_Telemetry.exe` and the versioned `ZG_SC_Telemetry_v<version>.exe`.
 
-GitHub Releases are published manually by the maintainer.
+## Releases
+
+Releases are automatically built and published by the [Release workflow](.github/workflows/release.yml) on GitHub Actions when the maintainer pushes a version tag (`v*`, such as `v4.1.3`). The tag must match `const version` in `main.go`, and the tagged commit must be on `main`. The workflow runs the tests, builds the Windows executables, and publishes the release with `SHA256SUMS.txt` and GitHub build provenance attestations.
+
+Starting with the first release after v4.1.2, you can verify a downloaded release file with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify ZG_SC_Telemetry.exe --repo zyllagaming/SC-Telemetry
+```
+
+The Windows executable is still not code-signed, so Windows SmartScreen may still show a warning.
 
 ## Zylla Gaming
 
