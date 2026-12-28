@@ -5,7 +5,13 @@
 
 ZG Telemetry Deck is a single, standalone Windows app. It reads Star Citizen's official local Telemetry API (`sc.game.telemetry.v1.GameTelemetryService.TelemetryStream` on `127.0.0.1:2942`) and shows live cockpit-style displays in your browser, on a side monitor, or as a transparent overlay in OBS Studio.
 
-Current version: **v4.1.1** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+Current version: **v4.1.2** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+
+## What's New in v4.1.2 (Security Update)
+
+- Built with Go 1.27.5 and updated `golang.org/x/net` to v0.65.0, fixing CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053.
+- Added GitHub Actions CI for tests and Windows builds. Releases remain manual.
+- Thanks to @Heavybob for the contribution ([PR #1](https://github.com/zyllagaming/SC-Telemetry/pull/1)). No feature changes.
 
 ## What's New in v4.1.1 (Glance Polish)
 

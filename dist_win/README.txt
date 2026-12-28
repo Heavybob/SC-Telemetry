@@ -1,5 +1,5 @@
 ================================================================
-  ZG TELEMETRY DECK v4.1.1 — STAR CITIZEN 5.0 LOCAL TELEMETRY
+  ZG TELEMETRY DECK v4.1.2 — STAR CITIZEN 5.0 LOCAL TELEMETRY
   an app brought to you by ZG. (and Grok)
   Made by the Community · Strictly Display-Only · Local-Only
 ================================================================
@@ -76,6 +76,13 @@ Independent, unofficial community project; neither endorsed nor supported by
 Roberts Space Industries or Cloud Imperium Games. Star Citizen, Roberts Space
 Industries, and all related images, trademarks, and game content are the
 property of Cloud Imperium Rights LLC and Cloud Imperium Games.
+
+WHAT'S NEW IN v4.1.2 (SECURITY UPDATE)
+-------------------------------------
+- Built with Go 1.27.5 and updated golang.org/x/net to v0.65.0, fixing
+  CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
+  CVE-2026-97050 and CVE-2026-97053.
+- Thanks to Heavybob for the contribution (PR #1). No feature changes.
 
 WHAT'S NEW IN v4.1.1 (GLANCE POLISH)
 -----------------------------------
