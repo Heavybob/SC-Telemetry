@@ -58,7 +58,7 @@ Quit cleanly with the top-bar **Quit** button, **Settings → Quit ZG Telemetry*
 
 ## Building from Source
 
-Requires [Go](https://go.dev/dl/) 1.27 or newer. All web assets (UI, fonts, logos, standby images) are embedded in the binary.
+Requires [Go](https://go.dev/dl/) 1.27.5 or newer. All web assets (UI, fonts, logos, standby images) are embedded in the binary.
 
 ```bash
 git clone https://github.com/zyllagaming/SC-Telemetry.git
@@ -86,6 +86,17 @@ This writes `dist_win/ZG_SC_Telemetry_v<version>.exe` plus an identical `dist_wi
 
 - `assets/zg_telemetry.ico`: multi-size icon (16, 24, 32, 48, 64, 128, 256 px) made from `assets/zg_emblem_512.png` by `tools/make_icon.py` (only needed if the emblem changes).
 - `tools/inspect_pe_resources.py <exe>`: lists the icon sizes and version strings embedded in a built `.exe`.
+
+## Continuous integration
+
+GitHub Actions runs on every push to `main` and on pull requests:
+
+- Go tests on Linux and Windows
+- frontend regression tests (`node tools/test_frontend.mjs`)
+- `govulncheck` against the Go vulnerability database
+- a Windows amd64 release build via `tools/build_windows.sh`
+
+Download the `ZG_SC_Telemetry-windows-amd64` artifact from the workflow run to get `ZG_SC_Telemetry.exe` and the versioned `ZG_SC_Telemetry_v<version>.exe`.
 
 ## Zylla Gaming
 
