@@ -5,7 +5,13 @@
 
 ZG Telemetry Deck is a single, standalone Windows app. It reads Star Citizen's official local Telemetry API (`sc.game.telemetry.v1.GameTelemetryService.TelemetryStream` on `127.0.0.1:2942`) and shows live cockpit-style displays in your browser, on a side monitor, or as a transparent overlay in OBS Studio.
 
-Current version: **v4.1.2** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+Current version: **v4.2.0** · Tested against SC Alpha 5.0.0 / telemetry SDK sc-5.0.4
+
+## What's New in v4.2.0 (Full Vehicle Wireframes)
+
+- **159 vehicle outlines in 167 SVG poses:** expanded the Glance vehicle views to 131 ships and 28 ground vehicles (covering 238 catalog identities), using original theme-aware top-down wireframes. Unrecognized vehicles still use the generic outlines.
+- **Alternate poses:** Corsair, Scorpius, Reliant Kore, Hull A, Hull C, Fury, Eclipse and Khartu-al include two poses each. These ships display their default flight pose until live pose switching is verified in-game.
+- **GitHub-built releases:** starting with v4.2.0, version tags trigger GitHub Actions to test, build, attest and publish the Windows release automatically. The executable remains unsigned for Windows.
 
 ## What's New in v4.1.2 (Security Update)
 

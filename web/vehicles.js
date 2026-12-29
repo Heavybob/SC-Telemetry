@@ -1,7 +1,6 @@
-// ---------- ZG Telemetry Deck v4.1.1: Shared Exact-Class Original SVG Vehicle Registry ----------
-// 100% original geometric top-down schematic vectors (zero ripped CIG/manufacturer assets).
-// First batch (6 exact classes): Anvil Liberator, Tumbril Cyclone, RSI Ursa, Argo MOLE,
-// Drake Vulture, Aegis Gladius — plus honest generic fallbacks for other hulls.
+// ---------- ZG Telemetry Deck: Shared Exact-Class Original SVG Vehicle Registry ----------
+// 100% original reference-informed geometric top-down schematic vectors (zero ripped CIG/manufacturer assets).
+// Data lives in web/vehicles_data.js (159 distinct vehicle outlines, 167 poses) + honest generic fallbacks.
 (function (global) {
   'use strict';
 
@@ -10,161 +9,13 @@
   const FILL = 'rgba(94, 234, 212, 0.08)';
   const FILL_HI = 'rgba(94, 234, 212, 0.16)';
 
-  // Each silhouette is drawn in 160x160 centered at (80,80), fitting cleanly within r<=46.
-  const REGISTRY = [
-    {
-      key: 'liberator',
-      token: 'LIBERATOR',
-      label: 'Anvil Liberator',
-      kind: 'ship',
-      // Twin-deck flat carrier hull, forward docking prongs, wide mid landing pads, aft offset bridge & dual engines
-      svg:
-        '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
-          // Main flat carrier hull with twin forward prongs & sloped bow
-          '<path d="M62 34 L70 34 L72 42 L88 42 L90 34 L98 34 L106 46 L108 112 L100 124 L60 124 L52 112 L54 46 Z" fill="' + FILL + '" stroke-width="1.8"/>' +
-          // Upper forward landing pad + mid-deck pad markings
-          '<rect x="61" y="47" width="38" height="22" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<rect x="61" y="73" width="38" height="24" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<line x1="66" y1="58" x2="94" y2="58" stroke="' + STROKE_DIM + '" stroke-width="0.9" stroke-dasharray="3 3"/>' +
-          '<line x1="66" y1="85" x2="94" y2="85" stroke="' + STROKE_DIM + '" stroke-width="0.9" stroke-dasharray="3 3"/>' +
-          // Side sponsons / armor chines
-          '<path d="M54 54 L49 62 L49 106 L53 111" fill="none" stroke-width="1.3"/>' +
-          '<path d="M106 54 L111 62 L111 106 L107 111" fill="none" stroke-width="1.3"/>' +
-          // Aft bridge superstructure & twin engine nacelles
-          '<rect x="68" y="101" width="24" height="14" rx="2" fill="' + FILL_HI + '" stroke-width="1.3"/>' +
-          '<rect x="62" y="121" width="12" height="5" rx="1" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-          '<rect x="86" y="121" width="12" height="5" rx="1" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-        '</g>'
-    },
-    {
-      key: 'cyclone',
-      token: 'CYCLONE',
-      label: 'Tumbril Cyclone',
-      kind: 'ground',
-      // Rugged 4-wheel buggy: 4 chunky corner wheels, roll-cage cockpit, stubby front bumper, rear cargo/turret bay
-      svg:
-        '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
-          // Four chunky wheel pods
-          '<rect x="48" y="44" width="13" height="25" rx="3" fill="' + FILL_HI + '" stroke-width="1.7"/>' +
-          '<rect x="99" y="44" width="13" height="25" rx="3" fill="' + FILL_HI + '" stroke-width="1.7"/>' +
-          '<rect x="48" y="92" width="13" height="26" rx="3" fill="' + FILL_HI + '" stroke-width="1.7"/>' +
-          '<rect x="99" y="92" width="13" height="26" rx="3" fill="' + FILL_HI + '" stroke-width="1.7"/>' +
-          // Suspension struts
-          '<line x1="61" y1="56" x2="66" y2="56" stroke-width="1.4"/>' +
-          '<line x1="94" y1="56" x2="99" y2="56" stroke-width="1.4"/>' +
-          '<line x1="61" y1="105" x2="66" y2="105" stroke-width="1.4"/>' +
-          '<line x1="94" y1="105" x2="99" y2="105" stroke-width="1.4"/>' +
-          // Central armored chassis + front nose guard
-          '<path d="M68 38 L92 38 L96 48 L96 116 L90 122 L70 122 L64 116 L64 48 Z" fill="' + FILL + '" stroke-width="1.8"/>' +
-          // Front hood & windshield frame
-          '<path d="M69 52 L91 52 L93 64 L67 64 Z" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          // Open roll-cage cab
-          '<rect x="68" y="67" width="24" height="23" rx="2" fill="none" stroke-width="1.2"/>' +
-          '<line x1="80" y1="67" x2="80" y2="90" stroke="' + STROKE_DIM + '" stroke-width="0.9"/>' +
-          // Rear bed / turret bay
-          '<rect x="69" y="94" width="22" height="21" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-        '</g>'
-    },
-    {
-      key: 'ursa',
-      token: 'URSA',
-      aliases: ['NURSA'],
-      label: 'RSI Ursa',
-      kind: 'ground',
-      // 6-wheel armored rover: 3 wheel pods per side, angled RSI cockpit nose, long boxed bay, dorsal turret ring
-      svg:
-        '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
-          // 6 wheel pods (3 per side)
-          '<rect x="50" y="45" width="10" height="19" rx="2.5" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          '<rect x="100" y="45" width="10" height="19" rx="2.5" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          '<rect x="50" y="72" width="10" height="19" rx="2.5" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          '<rect x="100" y="72" width="10" height="19" rx="2.5" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          '<rect x="50" y="99" width="10" height="19" rx="2.5" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          '<rect x="100" y="99" width="10" height="19" rx="2.5" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          // Armored rover body
-          '<path d="M70 35 L90 35 L99 47 L99 119 L92 125 L68 125 L61 119 L61 47 Z" fill="' + FILL + '" stroke-width="1.8"/>' +
-          // Angled RSI forward canopy
-          '<path d="M68 42 L92 42 L95 57 L65 57 Z" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-          // Dorsal remote turret ring
-          '<circle cx="80" cy="72" r="7" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-          '<line x1="80" y1="65" x2="80" y2="59" stroke-width="1.4"/>' +
-          // Rear cabin / medbay hatch lines
-          '<rect x="67" y="84" width="26" height="33" rx="1.5" fill="none" stroke="' + STROKE_DIM + '" stroke-width="1"/>' +
-          '<line x1="67" y1="100" x2="93" y2="100" stroke="' + STROKE_DIM + '" stroke-width="0.9"/>' +
-        '</g>'
-    },
-    {
-      key: 'mole',
-      token: 'MOLE',
-      label: 'Argo MOLE',
-      kind: 'ship',
-      // Industrial mining rig: central cockpit + twin side laser pods, wide saddle ore-bag racks, 4 chunky VTOL nacelles
-      svg:
-        '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
-          // Twin forward outrigger mining laser pods + center nose pod
-          '<rect x="74" y="34" width="12" height="14" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.4"/>' +
-          '<rect x="52" y="45" width="11" height="16" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.4"/>' +
-          '<rect x="97" y="45" width="11" height="16" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.4"/>' +
-          // Central boxy industrial fuselage
-          '<path d="M66 44 L94 44 L98 58 L98 114 L92 122 L68 122 L62 114 L62 58 Z" fill="' + FILL + '" stroke-width="1.8"/>' +
-          // Lateral ore-bag saddle pods (3 per side)
-          '<rect x="51" y="68" width="9" height="10" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<rect x="51" y="81" width="9" height="10" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<rect x="51" y="94" width="9" height="10" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<rect x="100" y="68" width="9" height="10" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<rect x="100" y="81" width="9" height="10" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<rect x="100" y="94" width="9" height="10" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          // Aft heavy VTOL thruster nacelles
-          '<rect x="44" y="106" width="14" height="16" rx="2" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          '<rect x="102" y="106" width="14" height="16" rx="2" fill="' + FILL_HI + '" stroke-width="1.5"/>' +
-          // Bridge canopy & dorsal spine
-          '<rect x="70" y="54" width="20" height="16" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<line x1="80" y1="70" x2="80" y2="116" stroke="' + STROKE_DIM + '" stroke-width="1"/>' +
-        '</g>'
-    },
-    {
-      key: 'vulture',
-      token: 'VULTURE',
-      label: 'Drake Vulture',
-      kind: 'ship',
-      // Iconic twin long parallel forward salvage prongs, compact cockpit, boxy rear salvage hopper & dual engines
-      svg:
-        '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
-          // Twin parallel forward salvage arms + main boxy rear hull
-          '<path d="M56 34 L67 34 L69 78 L91 78 L93 34 L104 34 L106 86 L108 116 L100 123 L60 123 L52 116 L54 86 Z" fill="' + FILL + '" stroke-width="1.8"/>' +
-          // Scraper emitter tips
-          '<line x1="58" y1="40" x2="65" y2="40" stroke-width="1.5"/>' +
-          '<line x1="95" y1="40" x2="102" y2="40" stroke-width="1.5"/>' +
-          // Compact central cockpit pod
-          '<rect x="71" y="75" width="18" height="16" rx="2" fill="' + FILL_HI + '" stroke-width="1.3"/>' +
-          // Rear salvage processing bay
-          '<rect x="61" y="95" width="38" height="20" rx="1.5" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
-          '<line x1="61" y1="105" x2="99" y2="105" stroke="' + STROKE_DIM + '" stroke-width="0.9"/>' +
-          // Dual rear thrusters
-          '<rect x="62" y="121" width="11" height="5" rx="1" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-          '<rect x="87" y="121" width="11" height="5" rx="1" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-        '</g>'
-    },
-    {
-      key: 'gladius',
-      token: 'GLADIUS',
-      label: 'Aegis Gladius',
-      kind: 'ship',
-      // Sleek light fighter: needle nose, central canopy, cranked swept delta wings, twin tail fins, single main thruster
-      svg:
-        '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
-          // Swept fighter silhouette
-          '<path d="M80 30 L85 48 L88 70 L118 96 L118 103 L91 96 L94 114 L103 121 L91 121 L86 116 L84 124 L76 124 L74 116 L69 121 L57 121 L66 114 L69 96 L42 103 L42 96 L72 70 L75 48 Z" fill="' + FILL + '" stroke-width="1.8"/>' +
-          // Bubble canopy
-          '<path d="M80 48 L84 58 L83 74 L77 74 L76 58 Z" fill="' + FILL_HI + '" stroke-width="1.2"/>' +
-          // Wing gun pods / hardpoints
-          '<line x1="60" y1="81" x2="60" y2="96" stroke="' + STROKE_DIM + '" stroke-width="1.2"/>' +
-          '<line x1="100" y1="81" x2="100" y2="96" stroke="' + STROKE_DIM + '" stroke-width="1.2"/>' +
-          // Spine line
-          '<line x1="80" y1="74" x2="80" y2="119" stroke="' + STROKE_DIM + '" stroke-width="1"/>' +
-        '</g>'
-    }
-  ];
+  const REGISTRY = Array.isArray(global.ZG_VEHICLES_DATA) ? global.ZG_VEHICLES_DATA : [];
+
+  // Verified live vehicle.transformation -> pose map.
+  // Intentionally empty until each ship's exact Star Citizen 5.0 telemetry transformation
+  // enum polarity is verified in-game (never guessed from landing gear or VTOL).
+  // Example once verified: VERIFIED_TRANSFORMATION_MAP.corsair = { DEPLOYED: 'extended', RETRACTED: 'folded' };
+  const VERIFIED_TRANSFORMATION_MAP = Object.create(null);
 
   const GENERIC_SHIP_SVG =
     '<g stroke="' + STROKE + '" stroke-linejoin="round" stroke-linecap="round">' +
@@ -183,23 +34,141 @@
       '<rect x="69" y="54" width="22" height="18" rx="2" fill="' + FILL_HI + '" stroke-width="1.1"/>' +
     '</g>';
 
-  // ---------- v4.1.1: class-ID-first silhouette matching ----------
-  // Star Citizen class IDs are underscore-separated (ANVL_Liberator, RSI_Ursa_Medivac,
-  // TMBL_Cyclone_MT, ...). A present class ID is authoritative: a Carrack renamed
-  // "Liberator" (class ANVL_Carrack, display name "Liberator") must NOT get the
-  // Liberator outline. Display names / seat identities are only consulted when no
-  // trustworthy class ID was reported.
+  // Manufacturer display-name prefixes stripped when generating display-name token patterns.
+  const MFR_PREFIXES = [
+    ['CONSOLIDATED', 'OUTLAND'],
+    ['ROBERTS', 'SPACE', 'INDUSTRIES'],
+    ['CRUSADER', 'INDUSTRIES'],
+    ['AEGIS', 'DYNAMICS'],
+    ['ANVIL', 'AEROSPACE'],
+    ['DRAKE', 'INTERPLANETARY'],
+    ['ORIGIN', 'JUMPWORKS'],
+    ['ARGO', 'ASTRONAUTICS'],
+    ['TUMBRIL', 'LAND', 'SYSTEMS'],
+    ['GREYCAT', 'INDUSTRIAL'],
+    ['AEGIS'], ['ANVIL'], ['ARGO'], ['AOPOA'], ['BANU'], ['CRUSADER'],
+    ['DRAKE'], ['ESPERIA'], ['GATAC'], ['GREYCAT'], ['KRUGER'],
+    ['MIRAI'], ['MISC'], ['ORIGIN'], ['RSI'], ['TUMBRIL'], ['VANDUUL']
+  ];
+
   function zgTokens(str) {
     return String(str || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   }
 
-  function entryForTokens(toks) {
-    for (let i = 0; i < REGISTRY.length; i++) {
-      const e = REGISTRY[i];
-      if (toks.indexOf(e.token) !== -1) return e;
-      const al = e.aliases || [];
-      for (let j = 0; j < al.length; j++) {
-        if (toks.indexOf(al[j]) !== -1) return e;
+  function normClassId(str) {
+    return zgTokens(str).join('_');
+  }
+
+  function stripMfrPrefix(toks) {
+    for (let i = 0; i < MFR_PREFIXES.length; i++) {
+      const p = MFR_PREFIXES[i];
+      if (toks.length > p.length) {
+        let ok = true;
+        for (let j = 0; j < p.length; j++) {
+          if (toks[j] !== p[j]) { ok = false; break; }
+        }
+        if (ok) return toks.slice(p.length);
+      }
+    }
+    return toks;
+  }
+
+  // Build exact class-ID map, longest-first prefix list, and longest-first token patterns.
+  const EXACT_CLASS_MAP = Object.create(null);
+  const PREFIX_LIST = [];
+  const TOKEN_PATTERNS = [];
+  const SEEN_TOKEN_KEYS = Object.create(null);
+
+  function addTokenPattern(toks, entry) {
+    if (!toks || !toks.length) return;
+    const key = toks.join('_');
+    if (SEEN_TOKEN_KEYS[key]) return;
+    SEEN_TOKEN_KEYS[key] = true;
+    TOKEN_PATTERNS.push({
+      tokens: toks,
+      len: toks.length,
+      chars: key.length,
+      entry: entry
+    });
+  }
+
+  for (let i = 0; i < REGISTRY.length; i++) {
+    const e = REGISTRY[i];
+    const cids = Array.isArray(e.classIds) ? e.classIds : [];
+    for (let j = 0; j < cids.length; j++) {
+      const cid = normClassId(cids[j]);
+      if (!cid) continue;
+      if (!EXACT_CLASS_MAP[cid]) {
+        EXACT_CLASS_MAP[cid] = e;
+        PREFIX_LIST.push({ cid: cid, prefix: cid + '_', entry: e });
+      }
+      // Class ID without manufacturer prefix (e.g. MISC_HULL_C -> ['HULL', 'C'])
+      const parts = cid.split('_');
+      if (parts.length >= 2) {
+        addTokenPattern(parts.slice(1), e);
+      }
+    }
+    // Entry key tokens (e.g. 'c2_hercules' -> ['C2', 'HERCULES'])
+    addTokenPattern(zgTokens(e.key), e);
+    // Label tokens without manufacturer prefix (e.g. 'Greycat ROC-DS' -> ['ROC', 'DS'])
+    addTokenPattern(stripMfrPrefix(zgTokens(e.label)), e);
+    // Explicit aliases (e.g. 'NURSA' -> ursa)
+    const al = Array.isArray(e.aliases) ? e.aliases : [];
+    for (let j = 0; j < al.length; j++) {
+      addTokenPattern(zgTokens(al[j]), e);
+    }
+  }
+
+  PREFIX_LIST.sort(function (a, b) {
+    return b.cid.length - a.cid.length;
+  });
+
+  TOKEN_PATTERNS.sort(function (a, b) {
+    if (b.len !== a.len) return b.len - a.len;
+    return b.chars - a.chars;
+  });
+
+  function hasContiguousTokens(hay, needle) {
+    const nLen = needle.length;
+    if (nLen === 0 || hay.length < nLen) return false;
+    for (let i = 0; i <= hay.length - nLen; i++) {
+      let ok = true;
+      for (let j = 0; j < nLen; j++) {
+        if (hay[i + j] !== needle[j]) { ok = false; break; }
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  function hasAllTokens(hay, needle) {
+    if (needle.length < 2 || hay.length < needle.length) return false;
+    for (let j = 0; j < needle.length; j++) {
+      if (hay.indexOf(needle[j]) === -1) return false;
+    }
+    return true;
+  }
+
+  function entryForString(str) {
+    const norm = normClassId(str);
+    if (!norm) return null;
+    // Tier 1a: exact normalized class ID match
+    if (EXACT_CLASS_MAP[norm]) return EXACT_CLASS_MAP[norm];
+    // Tier 1b: longest underscore-bounded class ID prefix match (e.g. TMBL_CYCLONE_RC_PU, TMBL_CYCLONE_SCITEM_SEAT_...)
+    for (let i = 0; i < PREFIX_LIST.length; i++) {
+      if (norm.startsWith(PREFIX_LIST[i].prefix)) return PREFIX_LIST[i].entry;
+    }
+    // Tier 2a: longest contiguous multi-token / token match
+    const toks = norm.split('_');
+    for (let i = 0; i < TOKEN_PATTERNS.length; i++) {
+      if (hasContiguousTokens(toks, TOKEN_PATTERNS[i].tokens)) {
+        return TOKEN_PATTERNS[i].entry;
+      }
+    }
+    // Tier 2b: longest unordered multi-token match (2+ tokens, e.g. 'F7C Hornet' vs 'Hornet F7C')
+    for (let i = 0; i < TOKEN_PATTERNS.length; i++) {
+      if (TOKEN_PATTERNS[i].len >= 2 && hasAllTokens(toks, TOKEN_PATTERNS[i].tokens)) {
+        return TOKEN_PATTERNS[i].entry;
       }
     }
     return null;
@@ -214,34 +183,60 @@
     return /^[A-Z]{3,5}$/.test(first);
   }
 
-  function hit(e, isGround) {
+  function selectPose(entry, vehicle, poseOverride) {
+    const poses = entry.poses || {};
+    if (poseOverride && poses[poseOverride]) return poseOverride;
+    const vmap = VERIFIED_TRANSFORMATION_MAP[entry.key];
+    if (vmap && vehicle && vehicle.transformation) {
+      const state = String(vehicle.transformation).toUpperCase().trim();
+      if (vmap[state] && poses[vmap[state]]) return vmap[state];
+    }
+    if (entry.defaultPose && poses[entry.defaultPose]) return entry.defaultPose;
+    const keys = Object.keys(poses);
+    return keys.length ? keys[0] : 'standard';
+  }
+
+  function hit(e, isGround, vehicle, poseOverride) {
     if (e) {
-      return { key: e.key, label: e.label, matched: true, kind: e.kind, svg: e.svg };
+      const poseName = selectPose(e, vehicle, poseOverride);
+      const inner = (e.poses && e.poses[poseName]) || '';
+      return {
+        key: e.key,
+        label: e.label,
+        matched: true,
+        kind: e.kind,
+        activePose: poseName,
+        availablePoses: Object.keys(e.poses || {}),
+        svg: '<g style="color:' + STROKE + '">' + inner + '</g>'
+      };
     }
     return {
       key: isGround ? 'generic_ground' : 'generic_ship',
       label: isGround ? 'Ground Vehicle' : 'Spacecraft',
       matched: false,
       kind: isGround ? 'ground' : 'ship',
+      activePose: 'standard',
+      availablePoses: ['standard'],
       svg: isGround ? GENERIC_GROUND_SVG : GENERIC_SHIP_SVG
     };
   }
 
-  function resolveVehicleSilhouette(vehicle, fallbackName, isGround) {
+  // ---------- Class-ID-first silhouette matching ----------
+  // A present class ID is authoritative: a Carrack renamed "Liberator"
+  // (class ANVL_Carrack, display name "Liberator") must NOT get the Liberator outline.
+  // Display names / seat identities are only consulted when no trustworthy class ID was reported.
+  function resolveVehicleSilhouette(vehicle, fallbackName, isGround, poseOverride) {
     const cls = vehicle && vehicle.className ? String(vehicle.className).trim() : '';
     if (cls && isClassId(cls)) {
-      // Class ID present: match it only, never the (possibly custom) display name.
-      return hit(entryForTokens(zgTokens(cls)), isGround);
+      return hit(entryForString(cls), isGround, vehicle, poseOverride);
     }
-    // No trustworthy class ID: fall back to explicit class-like names, then
-    // display name, then seat-derived identity.
     const candidates = [cls, vehicle && vehicle.name, fallbackName];
     for (let i = 0; i < candidates.length; i++) {
       if (!candidates[i]) continue;
-      const e = entryForTokens(zgTokens(candidates[i]));
-      if (e) return hit(e, isGround);
+      const e = entryForString(candidates[i]);
+      if (e) return hit(e, isGround, vehicle, poseOverride);
     }
-    return hit(null, isGround);
+    return hit(null, isGround, vehicle, poseOverride);
   }
 
   function isValidFace(v) {
@@ -264,7 +259,7 @@
   // Prints each face value ONCE around the ring (never duplicates sector readouts).
   function renderVehicleConditionSVG(opts) {
     opts = opts || {};
-    const sil = resolveVehicleSilhouette(opts.vehicle, opts.fallbackName, opts.isGround);
+    const sil = resolveVehicleSilhouette(opts.vehicle, opts.fallbackName, opts.isGround, opts.pose);
     const faces = Array.isArray(opts.faces) ? opts.faces : [];
     const level = isValidFace(opts.level) ? opts.level : null;
     const seatOnly = Boolean(opts.seatOnly);
@@ -275,7 +270,7 @@
         matched: sil.matched,
         html:
           '<div class="vc-svg-stage seat-only">' +
-            '<svg class="vc-svg" viewBox="36 28 88 104" aria-label="' + sil.label + '">' + sil.svg + '</svg>' +
+            '<svg class="vc-svg" viewBox="24 24 112 112" aria-label="' + sil.label + '">' + sil.svg + '</svg>' +
           '</div>'
       };
     }
@@ -410,6 +405,7 @@
 
   global.ZG_VEHICLES = {
     registry: REGISTRY,
+    verifiedTransformationMap: VERIFIED_TRANSFORMATION_MAP,
     resolve: resolveVehicleSilhouette,
     renderConditionSVG: renderVehicleConditionSVG,
     renderMobiAnatomySVG: renderMobiAnatomySVG,

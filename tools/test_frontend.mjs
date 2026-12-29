@@ -1,4 +1,4 @@
-// ZG Telemetry Deck v4.1.1 frontend regression tests (Node.js, no browser needed).
+// ZG Telemetry Deck frontend regression tests (Node.js, no browser needed).
 //   node tools/test_frontend.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ const web = path.join(here, '..', 'web');
 const ctx = { console };
 ctx.window = ctx;
 vm.createContext(ctx);
-for (const f of ['common.js', 'vehicles.js', 'glance.js']) {
+for (const f of ['common.js', 'vehicles_data.js', 'vehicles.js', 'glance.js']) {
   vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), ctx, { filename: f });
 }
 const V = ctx.ZG_VEHICLES;
@@ -28,33 +28,94 @@ function renderGlance(s, opts) {
   return c.innerHTML;
 }
 
-console.log('vehicle silhouette registry');
+console.log('vehicle silhouette fleet integrity');
+check('registry has 159 vehicle outlines', V.registry.length === 159, 'got ' + V.registry.length);
+const forbiddenRe = /<\s*(script|image|defs|style|filter|foreignObject|use)\b|https?:\/\/|javascript:|data:|#[0-9a-fA-F]{3,8}\b/i;
+let totalPoses = 0;
+let badSvgs = [];
+let badClassLookups = [];
+for (const entry of V.registry) {
+  const poseNames = Object.keys(entry.poses || {});
+  if (!poseNames.length) badSvgs.push(entry.key + ':no-poses');
+  for (const pname of poseNames) {
+    totalPoses++;
+    const svg = entry.poses[pname];
+    if (!svg || typeof svg !== 'string' || svg.length < 20 || forbiddenRe.test(svg)) {
+      badSvgs.push(entry.key + '/' + pname);
+    }
+  }
+  for (const cid of (entry.classIds || [])) {
+    const res = V.resolve({ className: cid }, '', entry.kind === 'ground');
+    if (res.key !== entry.key) {
+      badClassLookups.push(cid + ' -> ' + res.key + ' (want ' + entry.key + ')');
+    }
+  }
+}
+check('registry has 167 total SVG poses', totalPoses === 167, 'got ' + totalPoses);
+check('all 167 poses are valid, non-empty, and free of forbidden tags/URLs/hex colors', badSvgs.length === 0, badSvgs.slice(0, 5).join(', '));
+check('all candidate class IDs resolve cleanly to their own outline', badClassLookups.length === 0, badClassLookups.slice(0, 5).join(', '));
+
+console.log('vehicle silhouette registry matching');
 const cases = [
-  ['Anvil Liberator class', { className: 'ANVL_Liberator', name: 'Anvil Liberator' }, '', 'liberator'],
-  ['Tumbril Cyclone class', { className: 'TMBL_Cyclone', name: 'Tumbril Cyclone' }, '', 'cyclone'],
-  ['Cyclone variant', { className: 'TMBL_Cyclone_MT', name: 'Cyclone-MT' }, '', 'cyclone'],
-  ['RSI Ursa class', { className: 'RSI_Ursa', name: 'Ursa' }, '', 'ursa'],
-  ['RSI Ursa display', { className: 'RSI Ursa' }, '', 'ursa'],
-  ['Ursa Medivac', { className: 'RSI_Ursa_Medivac', name: 'Ursa Medivac' }, '', 'ursa'],
-  ['Ursa Rover', { className: 'RSI_Ursa_Rover', name: 'Ursa Rover' }, '', 'ursa'],
-  ['Argo MOLE', { className: 'ARGO_MOLE', name: 'MOLE' }, '', 'mole'],
-  ['Drake Vulture', { className: 'DRAK_Vulture', name: 'Vulture' }, '', 'vulture'],
-  ['Aegis Gladius', { className: 'AEGS_Gladius', name: 'Gladius' }, '', 'gladius'],
-  ['Gladius variant', { className: 'AEGS_Gladius_Valiant', name: 'Gladius Valiant' }, '', 'gladius'],
-  ['name-only Liberator', { name: 'Anvil Liberator' }, '', 'liberator'],
-  ['name-only Ursa', { name: 'RSI Ursa' }, '', 'ursa'],
-  ['seat-only Cyclone', null, 'Tumbril Cyclone', 'cyclone'],
-  ['seat-only Ursa', null, 'RSI Ursa', 'ursa'],
-  ['Carrack custom-named Liberator', { className: 'ANVL_Carrack', name: 'Liberator' }, '', 'generic_ship'],
-  ['Carrack custom-named Ursa', { className: 'ANVL_Carrack', name: 'RSI Ursa' }, 'Liberator', 'generic_ship'],
-  ['unknown ship', { className: 'MISC_Freelancer_MAX', name: 'Freelancer MAX' }, '', 'generic_ship'],
-  ['unknown ground', { className: 'GRIN_ROC', name: 'ROC' }, '', 'generic_ground'],
+  ['Anvil Liberator class', { className: 'ANVL_Liberator', name: 'Anvil Liberator' }, '', 'liberator', false],
+  ['Tumbril Cyclone class', { className: 'TMBL_Cyclone', name: 'Tumbril Cyclone' }, '', 'cyclone', true],
+  ['Cyclone variant MT', { className: 'TMBL_Cyclone_MT', name: 'Cyclone-MT' }, '', 'cyclone', true],
+  ['Cyclone RC distinct', { className: 'TMBL_Cyclone_RC', name: 'Cyclone RC' }, '', 'cyclone_rc', true],
+  ['Cyclone RN distinct', { className: 'TMBL_Cyclone_RN_PU', name: 'Cyclone RN' }, '', 'cyclone_rn', true],
+  ['RSI Ursa class', { className: 'RSI_Ursa', name: 'Ursa' }, '', 'ursa', true],
+  ['RSI Ursa display', { className: 'RSI Ursa' }, '', 'ursa', true],
+  ['Ursa Medivac', { className: 'RSI_Ursa_Medivac', name: 'Ursa Medivac' }, '', 'ursa', true],
+  ['Ursa Rover', { className: 'RSI_Ursa_Rover', name: 'Ursa Rover' }, '', 'ursa', true],
+  ['Nursa alias', { name: 'Nursa' }, '', 'ursa', true],
+  ['Argo MOLE', { className: 'ARGO_MOLE', name: 'MOLE' }, '', 'mole', false],
+  ['Drake Vulture', { className: 'DRAK_Vulture', name: 'Vulture' }, '', 'vulture', false],
+  ['Aegis Gladius', { className: 'AEGS_Gladius', name: 'Gladius' }, '', 'gladius', false],
+  ['Gladius variant', { className: 'AEGS_Gladius_Valiant', name: 'Gladius Valiant' }, '', 'gladius', false],
+  ['MISC Hull A', { className: 'MISC_Hull_A', name: 'Hull A' }, '', 'hull_a', false],
+  ['MISC Hull B', { className: 'MISC_Hull_B', name: 'Hull B' }, '', 'hull_b', false],
+  ['MISC Hull C', { className: 'MISC_Hull_C', name: 'Hull C' }, '', 'hull_c', false],
+  ['MISC Hull D (not in pack -> generic)', { className: 'MISC_Hull_D', name: 'Hull D' }, '', 'generic_ship', false],
+  ['Drake Corsair', { className: 'DRAK_Corsair', name: 'Corsair' }, '', 'corsair', false],
+  ['RSI Scorpius', { className: 'RSI_Scorpius', name: 'Scorpius' }, '', 'scorpius', false],
+  ['MISC Reliant Kore', { className: 'MISC_Reliant_Kore', name: 'Reliant Kore' }, '', 'reliant_kore', false],
+  ['Drake Cutlass Black', { className: 'DRAK_Cutlass_Black', name: 'Cutlass Black' }, '', 'cutlass_black', false],
+  ['Drake Cutlass Red', { className: 'DRAK_Cutlass_Red', name: 'Cutlass Red' }, '', 'cutlass_red', false],
+  ['Drake Cutlass Blue', { className: 'DRAK_Cutlass_Blue', name: 'Cutlass Blue' }, '', 'cutlass_blue', false],
+  ['Constellation Andromeda', { className: 'RSI_Constellation_Andromeda' }, '', 'constellation_andromeda', false],
+  ['Constellation Taurus', { className: 'RSI_Constellation_Taurus' }, '', 'taurus', false],
+  ['Hornet F7C Mk I', { className: 'ANVL_Hornet_F7C' }, '', 'f7c_mk1', false],
+  ['Hornet F7C Mk II', { className: 'ANVL_Hornet_F7C_Mk2' }, '', 'hornet_f7c_mk2', false],
+  ['Super Hornet Mk II', { className: 'ANVL_Hornet_F7CM_Mk2' }, '', 'super_hornet_mk2', false],
+  ['Freelancer MAX', { className: 'MISC_Freelancer_MAX', name: 'Freelancer MAX' }, '', 'freelancer_max', false],
+  ['Greycat ROC', { className: 'GRIN_ROC', name: 'ROC' }, '', 'roc', true],
+  ['Greycat ROC-DS', { className: 'GRIN_ROC_DS', name: 'ROC-DS' }, '', 'roc_ds', true],
+  ['Argo ATLS', { className: 'ARGO_ATLS' }, '', 'atls', true],
+  ['Argo ATLS GEO', { className: 'ARGO_ATLS_GEO' }, '', 'atls_geo', true],
+  ['Argo ATLS IKTI', { className: 'ARGO_ATLS_IKTI' }, '', 'atls_ikti', true],
+  ['name-only Liberator', { name: 'Anvil Liberator' }, '', 'liberator', false],
+  ['name-only Ursa', { name: 'RSI Ursa' }, '', 'ursa', true],
+  ['seat-only Cyclone', null, 'Tumbril Cyclone', 'cyclone', true],
+  ['seat-only Cyclone seat ID', null, 'TMBL_Cyclone_SCItem_Seat_Driver_01', 'cyclone', true],
+  ['seat-only Ursa', null, 'RSI Ursa', 'ursa', true],
+  ['Carrack custom-named Liberator uses class ID', { className: 'ANVL_Carrack', name: 'Liberator' }, '', 'carrack', false],
+  ['Unknown class custom-named Liberator stays generic', { className: 'ANVL_Unannounced_Concept', name: 'Liberator' }, 'RSI Ursa', 'generic_ship', false],
+  ['unknown ship class', { className: 'ORIG_Unknown_Experimental_999', name: 'Mystery Ship' }, '', 'generic_ship', false],
+  ['unknown ground class', { className: 'TMBL_Unknown_Crawler_999', name: 'Mystery Buggy' }, '', 'generic_ground', true],
 ];
-for (const [label, veh, fb, want] of cases) {
-  const ground = /unknown ground|seat-only|Cyclone class|Cyclone variant|RSI Ursa|Ursa Medivac|Ursa Rover|name-only Ursa/.test(label);
+for (const [label, veh, fb, want, ground] of cases) {
   const got = V.resolve(veh, fb, ground).key;
   check(label + ' -> ' + want, got === want, 'got ' + got);
 }
+
+console.log('dual-pose & seat-only crop');
+const corsairDef = V.resolve({ className: 'DRAK_Corsair', transformation: 'RETRACTED' }, '', false);
+check('unverified transformation stays on default flight pose (extended)', corsairDef.activePose === 'extended', 'got ' + corsairDef.activePose);
+const corsairFolded = V.resolve({ className: 'DRAK_Corsair' }, '', false, 'folded');
+check('explicit pose override selects folded pose', corsairFolded.activePose === 'folded' && corsairFolded.svg !== corsairDef.svg);
+const reliantDef = V.resolve({ className: 'MISC_Reliant_Kore' }, '', false);
+check('Reliant Kore defaults to horizontal pose', reliantDef.activePose === 'horizontal');
+const seatSvg = V.renderConditionSVG({ vehicle: { className: 'MISC_Reliant_Kore' }, seatOnly: true }).html;
+check('seat-only viewBox widened to 24 24 112 112', /viewBox="24 24 112 112"/.test(seatSvg));
 
 console.log('control bytes');
 for (const f of fs.readdirSync(web).filter(f => /\.(js|html|css)$/.test(f))) {

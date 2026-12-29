@@ -1,5 +1,5 @@
 ================================================================
-  ZG TELEMETRY DECK v4.1.2 — STAR CITIZEN 5.0 LOCAL TELEMETRY
+  ZG TELEMETRY DECK v4.2.0 — STAR CITIZEN 5.0 LOCAL TELEMETRY
   an app brought to you by ZG. (and Grok)
   Made by the Community · Strictly Display-Only · Local-Only
 ================================================================
@@ -76,6 +76,14 @@ Independent, unofficial community project; neither endorsed nor supported by
 Roberts Space Industries or Cloud Imperium Games. Star Citizen, Roberts Space
 Industries, and all related images, trademarks, and game content are the
 property of Cloud Imperium Rights LLC and Cloud Imperium Games.
+
+WHAT'S NEW IN v4.2.0 (FULL VEHICLE WIREFRAMES)
+---------------------------------------------
+- 159 original vehicle outlines in 167 SVG poses: 131 ships and 28 ground
+  vehicles, covering 238 catalog identities.
+- Alternate poses for 8 ships. These show their default flight pose until live
+  pose switching is verified in-game.
+- Releases are now built and attested by GitHub Actions.
 
 WHAT'S NEW IN v4.1.2 (SECURITY UPDATE)
 -------------------------------------
